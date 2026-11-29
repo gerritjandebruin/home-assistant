@@ -843,23 +843,6 @@
     target:
       area_id: badkamer
   mode: single
-- id: '1767597887897'
-  alias: Schuur verlichting
-  description: Licht aan als deur open is, licht uit als deur dicht is
-  triggers:
-  - trigger: state
-    entity_id: binary_sensor.schuur_deur_openen
-    from: 'off'
-    to: 'on'
-  - trigger: state
-    entity_id: binary_sensor.schuur_deur_openen
-    from: 'on'
-    to: 'off'
-  actions:
-  - target:
-      area_id: schuur
-    action: light.turn_{{ 'on' if is_state('binary_sensor.schuur_deur_openen', 'on')
-      else 'off' }}
 - id: '1767645444983'
   alias: Slaapkamer verlichting knop M
   description: Kort = nachtstand (alleen strip op 20%), lang = alles uit
@@ -1034,17 +1017,27 @@
   mode: restart
 - id: '1768161870850'
   alias: CO2 waarschuwing
-  description: 'Triggert wanneer een CO2 sensor met label ''CO2'' boven de 1000 of
-    1200 komt. Via de legacy dienst notify.mobile_app_fairphone_6_gj, omdat notify.send_message
+  description: 'Triggert wanneer een CO2 sensor met label ''CO2'' boven de 1000 komt,
+    en opnieuw als er een boven de 1200 komt (de template-trigger vuurt alleen bij
+    de eerste overschrijding, dus anders kwam het alarm ''Zeer Hoog'' niet als de
+    CO2 doorsteeg). Via de legacy dienst notify.mobile_app_fairphone_6_gj, omdat notify.send_message
     geen data doorgeeft; group bundelt de meldingen op Android, tag vervangt per sensor.
     Een melding wordt per sensor ingetrokken (clear_notification op dezelfde tag)
-    zodra die weer normaal is. De trigger daarvoor heeft een vaste lijst sensoren
-    uit het label ''CO2'' (stand 2026-11-14): voeg een nieuwe sensor met dit label
-    daar ook aan toe.'
+    zodra die weer normaal is. De triggers voor 1200 en voor ''normaal'' hebben een
+    vaste lijst sensoren uit het label ''CO2'' (stand 2026-11-14): voeg een nieuwe
+    sensor met dit label daar ook aan toe.'
   triggers:
   - trigger: template
     value_template: '{{ label_entities(''CO2'') | map(''states'') | map(''float'',
       0) | select(''gt'', 1000) | list | count > 0 }}'
+    id: melding
+  - trigger: numeric_state
+    entity_id:
+    - sensor.woonkamer_luchtkwaliteit_co2
+    - sensor.zolder_luchtkwaliteit_co2
+    - sensor.alpstuga_air_quality_monitor_kooldioxide
+    - sensor.gastenkamer_luchtkwaliteit_co2
+    above: 1200
     id: melding
   - trigger: numeric_state
     below: 900
@@ -2318,6 +2311,9 @@
     - person.mirjam
     to: home
     id: normaal
+    not_from:
+    - unknown
+    - unavailable
   conditions: []
   actions:
   - choose:
@@ -2416,11 +2412,11 @@
   mode: restart
 - id: sms_obvion_msverify_doorsturen
   alias: SMS - Obvion-code (msverify) doorsturen naar Mirjam
-  description: Verificatiecodes voor Obvion komen per sms van afzender msverify op de
-    telefoon van Gerrit-Jan binnen; deze automation stuurt ze als melding door naar
-    Mirjam (mobile_app_fairphone_6_mirjam). Alleen sms'en van msverify waarin Obvion
-    staat, want msverify verstuurt ook codes voor andere partijen. Zelfde opzet als de
-    Albert Heijn-automation; na 15 minuten wordt de melding bij Mirjam ingetrokken.
+  description: Verificatiecodes voor Obvion komen per sms van afzender msverify op
+    de telefoon van Gerrit-Jan binnen; deze automation stuurt ze als melding door
+    naar Mirjam (mobile_app_fairphone_6_mirjam). Alleen sms'en van msverify waarin
+    Obvion staat, want msverify verstuurt ook codes voor andere partijen. Zelfde opzet
+    als de Albert Heijn-automation; na 15 minuten wordt de melding bij Mirjam ingetrokken.
   triggers:
   - trigger: state
     entity_id: sensor.fairphone_6_gj_last_notification
@@ -2435,8 +2431,8 @@
       ''android.title'') | string | lower | replace('' '', '''')) }}'
   - condition: template
     value_template: '{{ ''obvion'' in ((state_attr(''sensor.fairphone_6_gj_last_notification'',
-      ''android.text'') or states(''sensor.fairphone_6_gj_last_notification'')) | string
-      | lower) }}'
+      ''android.text'') or states(''sensor.fairphone_6_gj_last_notification'')) |
+      string | lower) }}'
   actions:
   - action: notify.mobile_app_fairphone_6_mirjam
     data:
@@ -2457,3 +2453,196 @@
       data:
         tag: obvion_code
   mode: restart
+- id: co2_rode_lamp
+  alias: CO2 rode lamp
+  description: 'Waarschuwt per ruimte met een lamp, zodat je het ziet zonder telefoon. Knipperen alleen bij een echte overschrijding: komt de sensor terug uit unavailable of unknown, dan ziet HA dat ook als overschrijding.
+    Bij 1000 en bij 1100 ppm knippert de lamp één keer (0,7 s uit en terug in de oude
+    stand, of kort aan als hij uit stond): subtiel, met tijd om een raam of luik open
+    te zetten. De slaapkamerstrip knippert tussen 22:00 en 08:00 niet: ''s nachts
+    komt de slaapkamer in ongeveer 2 van de 5 nachten boven 1000 ppm, en een flits
+    zou je wekken. Boven 1200 ppm gaat hij op minimale felheid rood (de staande lamp
+    op zolder kan geen kleur en krijgt het kaarseffect); onder de 900 ppm komt de
+    vorige stand terug. Koppeling sensor → lamp staat in de variabele ''lampen''.
+    De vorige stand wordt bij de eerste overschrijding van 1200 bewaard in een tijdelijke
+    scène (scene.co2_<ruimte>), zodat een tweede keer boven 1200 de rode stand niet
+    als ''vorige'' opslaat; zolang die scène bestaat, knippert de lamp niet. Terugzetten
+    gebeurt alleen als de lamp nog in die alarmstand staat: heeft iemand hem intussen
+    zelf anders gezet, dan blijft dat zo. Eindigt de lamp na een alarm uit (teruggezet
+    naar uit, of intussen uitgezet door iemand, de aanwezigheidsautomation of het
+    12-uursvangnet), dan gaat hij eerst 1 s wit (2700 K, vol; de slaapkamerstrip op
+    20%, zoals de nachtstand) en dan uit: Hue onthoudt de laatste kleur, en anders
+    ging hij de volgende keer rood of als kaars aan. Dat korte witte licht is dus
+    ook het ''alles goed''-sein. Na een herstart van HA is de scène weg; staat de
+    lamp dan nog rood, dan gaat hij via wit uit. Let op: de aanwezigheids- en gang-automations
+    van de woonkamerstrip doen niets zolang die aan staat, dus bij rood gaat de gewone
+    verlichting daar niet vanzelf aan, en na het terugzetten naar ''uit'' ook niet.'
+  triggers:
+  - trigger: numeric_state
+    entity_id:
+    - sensor.woonkamer_luchtkwaliteit_co2
+    - sensor.alpstuga_air_quality_monitor_kooldioxide
+    - sensor.zolder_luchtkwaliteit_co2
+    above: 1000
+    id: knipper
+  - trigger: numeric_state
+    entity_id:
+    - sensor.woonkamer_luchtkwaliteit_co2
+    - sensor.alpstuga_air_quality_monitor_kooldioxide
+    - sensor.zolder_luchtkwaliteit_co2
+    above: 1100
+    id: knipper
+  - trigger: numeric_state
+    entity_id:
+    - sensor.woonkamer_luchtkwaliteit_co2
+    - sensor.alpstuga_air_quality_monitor_kooldioxide
+    - sensor.zolder_luchtkwaliteit_co2
+    above: 1200
+    id: rood
+  - trigger: numeric_state
+    entity_id:
+    - sensor.woonkamer_luchtkwaliteit_co2
+    - sensor.alpstuga_air_quality_monitor_kooldioxide
+    - sensor.zolder_luchtkwaliteit_co2
+    below: 900
+    id: terug
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: knipper
+      - condition: template
+        value_template: "{{ trigger.from_state.state | is_number }}"
+      - condition: template
+        value_template: '{{ state_attr(scene, ''entity_id'') is none }}'
+      - condition: template
+        value_template: '{{ not (lamp == ''light.slaapkamer_strip'' and (now().hour
+          >= 22 or now().hour < 8)) }}'
+      sequence:
+      - if:
+        - condition: template
+          value_template: '{{ is_state(lamp, ''on'') }}'
+        then:
+        - action: scene.create
+          data:
+            scene_id: '{{ knipper_id }}'
+            snapshot_entities:
+            - '{{ lamp }}'
+        - action: light.turn_off
+          target:
+            entity_id: '{{ lamp }}'
+          data:
+            transition: 0
+        - delay:
+            milliseconds: 700
+        - action: scene.turn_on
+          target:
+            entity_id: scene.{{ knipper_id }}
+          data:
+            transition: 0
+        - action: scene.delete
+          target:
+            entity_id: scene.{{ knipper_id }}
+        else:
+        - action: light.turn_on
+          target:
+            entity_id: '{{ lamp }}'
+          data:
+            transition: 0
+        - delay:
+            milliseconds: 700
+        - action: light.turn_off
+          target:
+            entity_id: '{{ lamp }}'
+          data:
+            transition: 0
+    - conditions:
+      - condition: trigger
+        id: rood
+      sequence:
+      - if:
+        - condition: template
+          value_template: '{{ state_attr(scene, ''entity_id'') is none }}'
+        then:
+        - action: scene.create
+          data:
+            scene_id: '{{ scene_id }}'
+            snapshot_entities:
+            - '{{ lamp }}'
+      - if:
+        - condition: template
+          value_template: '{{ kaars }}'
+        then:
+        - action: light.turn_on
+          target:
+            entity_id: '{{ lamp }}'
+          data:
+            effect: candle
+            brightness: 1
+        else:
+        - action: light.turn_on
+          target:
+            entity_id: '{{ lamp }}'
+          data:
+            rgb_color:
+            - 255
+            - 0
+            - 0
+            brightness: 1
+    - conditions:
+      - condition: trigger
+        id: terug
+      sequence:
+      - variables:
+          is_rood: '{{ is_state(lamp, ''on'') and state_attr(lamp, ''brightness'')
+            | int(255) <= 5 and (state_attr(lamp, ''effect'') == ''candle'' if kaars
+            else (((state_attr(lamp, ''hs_color'') or [180, 0])[0] | float(180)) <
+            30 or ((state_attr(lamp, ''hs_color'') or [180, 0])[0] | float(180)) >
+            330)) }}'
+      - variables:
+          alarm: '{{ state_attr(scene, ''entity_id'') is not none }}'
+      - if:
+        - condition: template
+          value_template: '{{ is_rood and alarm }}'
+        then:
+        - action: scene.turn_on
+          target:
+            entity_id: '{{ scene }}'
+        - delay:
+            seconds: 2
+      - if:
+        - condition: template
+          value_template: '{{ (alarm and is_state(lamp, ''off'')) or (is_rood and
+            not alarm) }}'
+        then:
+        - action: light.turn_on
+          target:
+            entity_id: '{{ lamp }}'
+          data:
+            effect: 'off'
+            color_temp_kelvin: 2700
+            brightness: '{{ 51 if lamp == ''light.slaapkamer_strip'' else 255 }}'
+            transition: 0
+        - delay:
+            seconds: 1
+        - action: light.turn_off
+          target:
+            entity_id: '{{ lamp }}'
+      - if:
+        - condition: template
+          value_template: '{{ alarm }}'
+        then:
+        - action: scene.delete
+          target:
+            entity_id: '{{ scene }}'
+  variables:
+    lampen:
+      sensor.woonkamer_luchtkwaliteit_co2: light.woonkamer_strip
+      sensor.alpstuga_air_quality_monitor_kooldioxide: light.slaapkamer_strip
+      sensor.zolder_luchtkwaliteit_co2: light.zolder_staande_lamp
+    lamp: '{{ lampen[trigger.entity_id] }}'
+    scene: scene.co2_{{ lampen[trigger.entity_id].split('.')[1] }}
+    scene_id: co2_{{ lampen[trigger.entity_id].split('.')[1] }}
+    kaars: '{{ lamp in [''light.zolder_staande_lamp''] }}'
+    knipper_id: co2_knipper_{{ lampen[trigger.entity_id].split('.')[1] }}
+  mode: parallel
