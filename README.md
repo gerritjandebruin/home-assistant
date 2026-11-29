@@ -54,10 +54,22 @@ It is interactive: I can click a lamp or appliance on the plan to control it, an
 - **WiFi:** a fibre router in the living room and a TP-Link Archer AX55 as second access point. Besides the main network there are separate IoT networks for devices that only do 2.4 GHz, such as the ESPHome boards.
 - **Zigbee:** I have two Zigbee networks. A ConBee II stick on the Raspberry Pi runs [ZHA](https://www.home-assistant.io/integrations/zha/) for the IKEA, Aqara, TuYa and SONOFF devices; the Philips Hue lights are on the Hue Bridge Pro.
 - **Matter over Thread:** my newer IKEA devices use Thread. The Google Nest Hub is the Thread border router.
-- **MQTT:** a Mosquitto broker on the Raspberry Pi receives data from the MoreSense sensors, the Tasmota plugs and the solar inverter (through Grott).
+- **MQTT:** a Mosquitto broker on the Raspberry Pi receives data from the Tasmota plugs and the solar inverter (through Grott).
 - **Remote access:** through a reverse proxy on the NAS, with Tailscale as an alternative.
 
 Almost everything is controlled locally and keeps working without internet. The exceptions are the Vaillant thermostat and the energy prices of Frank Energie, which come from the cloud.
+
+## Room presence
+Home Assistant knows in which room my phone is, so I can look it up when I have lost it somewhere in the house.
+GPS and WiFi only tell that the phone is home, so this uses Bluetooth Low Energy instead.
+
+- **The phone** broadcasts an iBeacon every second, through the *BLE transmitter* sensor of the Home Assistant companion app. The battery cost is small, roughly 1–2% a day.
+- **The scanners** are devices that were already spread through the house: the Raspberry Pi, the AIR-1 in the living room, the two MoreSense sensors (see [below](#moresense-ms05)) and the newer Shelly relays in the walls, which have a Bluetooth scanner built in. The older Gen1 Shellys cannot do this.
+- **[Bermuda](https://github.com/agittins/bermuda)** estimates the distance to every scanner from the signal strength and picks the area of the nearest one. A scanner only counts once its device has an area in Home Assistant.
+
+One pitfall: Android keeps changing the MAC address of the beacon and sends no name.
+The built-in iBeacon integration ignores such beacons by default, and once you allow them it creates a new device for every address.
+Bermuda reads the beacon itself and does not need that setting.
 
 ## Energy
 - **Solar:** 8 LONGi panels of 365 Wp, 2.9 kWp in total, in two strings on a roof with a 20° pitch: one facing south-south-west and one facing north-north-east. The north-facing string still produces about two thirds of what the south-facing one does. I read the Growatt inverter locally with [Grott](https://github.com/johanmeijer/grott), and [Forecast.Solar](https://forecast.solar) predicts the production.
@@ -80,7 +92,7 @@ When buying new devices, I keep the following in mind:
 | Air conditioner | Midea | MFEZ (Athena), 3.5 kW | [manual](https://www.midea.com/nl/support) | WiFi | Midea | Local | Mains | - | Attic (outdoor unit on the roof terrace) | In use | 2026-10 | Van De Krol | €2,844 (installed) | 1 |
 | Air quality sensor | Apollo Automation | [AIR-1](https://apolloautomation.com/products/air-1) | - | WiFi | ESPHome | Local | Mains (USB) | - | Living room | In use | - | Apollo Automation | €187 | 1 |
 | Air quality sensor | IKEA | ALPSTUGA | [manual](https://www.ikea.com/nl/en/p/alpstuga-air-quality-sensor-smart-50604187/) | Matter (Thread) | Matter | Local | Mains (USB) | - | Bedroom | In use | - | IKEA | €30* | 1 |
-| Air quality sensor | MoreSense | [MS05](https://www.moresense.nl) (CO₂, temp, humidity) | [manual](https://manuals.plus/moresense/ms-05-co2-sensor-manual) | WiFi (MQTT) | MQTT | Local | Mains (USB) | - | Guest room, Attic | In use | 2025-04 | MoreSense | €59 | 2 |
+| Air quality sensor | MoreSense | [MS05](https://www.moresense.nl) (CO₂, temp, humidity) | [manual](https://manuals.plus/moresense/ms-05-co2-sensor-manual) | WiFi | ESPHome (own firmware) | Local | Mains (USB) | - | Guest room, Attic | In use | 2025-04 | MoreSense | €59 | 2 |
 | Button | IKEA | BILRESA dual button | [manual](https://www.ikea.com/nl/en/p/bilresa-remote-control-white-smart-dual-button-10604165/) | Matter (Thread) | Matter | Local | 2× AAA (rechargeable) | no replacement yet (since Jul 2026) | Bathroom | In use | - | IKEA | €6* | 1 |
 | Button | IKEA | TRÅDFRI on/off switch | [manual](https://www.zigbee2mqtt.io/devices/E1743.html) | Zigbee | ZHA | Local | CR2032 | unknown (battery reading too erratic) | Bedroom, Attic (×2) | In use | - | IKEA | - | 3 |
 | Button | IKEA | TRÅDFRI shortcut button | [manual](https://www.zigbee2mqtt.io/devices/E1812.html) | Zigbee | ZHA | Local | CR2032 | no replacement in the 10 months I have data for | Bedroom | In use | 2022-06 | IKEA | €10 | 1 |
@@ -162,6 +174,26 @@ The drawback is that rejoining a network is hard, because you have to switch the
 As the IKEA manual is not very accurate on how to do this, I used the instructions from [IKEA Switzerland](https://www.youtube.com/watch?v=mJm9YpPrGzk).
 With the new Matter devices this has become a lot better.
 
+### MoreSense MS05
+A good CO₂ sensor for its price, with a Sensirion SCD40 and an ESP32 inside.
+The original firmware sends its readings over MQTT, but it is closed source and cannot act as a Bluetooth proxy, so I replaced it with ESPHome without opening the case.
+
+The firmware itself turned out to be the manual.
+MoreSense offers the update as a `.bin` on its [download page](https://www.moresense-nl.com/downloads/), and the header of that image tells which chip is inside: a classic ESP32 with 4 MB flash.
+Further into the file is the Arduino board configuration it was built with, including the `min_spiffs` partition scheme, which gives each app slot 1.9 MB.
+That is enough for an ESPHome image with Bluetooth proxy of 1.3 MB.
+The update page of the sensor uses the standard ESP32 OTA path, which accepts any valid image for that chip, so I could upload the ESPHome OTA image there.
+
+Only the I²C pins of the SCD40 were nowhere to be found.
+I took the ESP32 defaults (GPIO21 and GPIO22) and let ESPHome scan the bus at boot.
+A wrong guess would have done no harm: the sensor still joins the WiFi, it just measures nothing, and the next attempt goes over the network.
+The guess was right.
+Both sensors kept their old entity IDs in Home Assistant, so their history continues.
+The configuration is in [`esphome/`](esphome/); going back to the original firmware means uploading the MoreSense `.bin` on the ESPHome web page of the sensor.
+
+The SCD40 sits right next to the ESP32 and warms up, so the temperature needs an offset.
+MoreSense corrected for that itself; with ESPHome I calibrate it against a separate thermometer in the attic.
+
 ### Vegtrug
 I like the idea of a flower sensor very much, which is why I paid for this relatively expensive gadget.
 I used it to monitor a citrus plant that was not doing so well :)
@@ -184,7 +216,7 @@ Feel free to ask about other experiences by opening an [issue](https://github.co
 Reconstructed from my Home Assistant history, this repository and my receipts, so the early years are incomplete.
 
 **2026**
-- November: cleaned up this repository and this page; moved to quarter-hour energy prices.
+- November: cleaned up this repository and this page; moved to quarter-hour energy prices; room presence with Bluetooth (Bermuda); MoreSense CO₂ sensors moved to ESPHome.
 - October: air conditioner (Midea) installed.
 - August: Roborock robot vacuum; SONOFF presence sensor in the living room and a water valve on the washing machine.
 - July: grid connection upgraded to 3 phases with a smart meter, read with a HomeWizard P1 meter; first IKEA Matter-over-Thread sensors and buttons; solar forecast added.

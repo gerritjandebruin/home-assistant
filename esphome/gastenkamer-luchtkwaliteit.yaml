@@ -1,0 +1,80 @@
+# MoreSense MS05 (MS-D700) omgebouwd naar ESPHome: ESP32 (klassiek, 4 MB, min_spiffs) + Sensirion SCD40.
+# Eerste installatie via de MoreSense-webinterface (/FU) met de ota.bin; daarna gewoon ESPHome-OTA.
+# I2C-pinnen zijn niet gedocumenteerd: 21/22 is de ESP32-standaard; de scan in het log bevestigt het (SCD40 = 0x62).
+# Terug naar origineel: MS05_V2.1.2.bin (moresense-nl.com/downloads) uploaden via de ESPHome-webserver op poort 80.
+substitutions:
+  name: gastenkamer-luchtkwaliteit
+  friendly_name: Gastenkamer luchtkwaliteit
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+  - platform: web_server
+
+safe_mode:
+
+wifi:
+  networks:
+    - ssid: !secret wifi_ssid_iot2
+      password: !secret wifi_password_iot2
+    - ssid: !secret wifi_ssid_iot
+      password: !secret wifi_password_iot
+    - ssid: !secret wifi_ssid_main
+      password: !secret wifi_password_main
+    - ssid: !secret wifi_ssid_main2
+      password: !secret wifi_password_main2
+  ap:
+    ssid: "${friendly_name}"
+    password: !secret ota_password
+
+captive_portal:
+
+web_server:
+  port: 80
+
+esp32_ble_tracker:
+  scan_parameters:
+    active: true
+
+bluetooth_proxy:
+  active: true
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  scan: true
+
+sensor:
+  - platform: scd4x
+    co2:
+      name: "CO2"
+    temperature:
+      name: "Temperatuur"
+    humidity:
+      name: "Luchtvochtigheid"
+    temperature_offset: 4 °C
+    altitude_compensation: 5m
+    update_interval: 60s
+  - platform: wifi_signal
+    name: "WiFi-signaal"
+    update_interval: 60s
+  - platform: uptime
+    name: "Uptime"
+
+button:
+  - platform: restart
+    name: "Herstarten"
