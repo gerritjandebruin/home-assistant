@@ -63,7 +63,7 @@ Almost everything is controlled locally and keeps working without internet. The 
 Home Assistant knows in which room my phone is, so I can look it up when I have lost it somewhere in the house.
 GPS and WiFi only tell that the phone is home, so this uses Bluetooth Low Energy instead.
 
-- **The phone** broadcasts an iBeacon every second, through the *BLE transmitter* sensor of the Home Assistant companion app. The battery cost is small, roughly 1–2% a day.
+- **The phone** broadcasts an iBeacon every second, through the *BLE transmitter* sensor of the Home Assistant companion app.
 - **The scanners** are devices that were already spread through the house: the Raspberry Pi, the AIR-1 in the living room, the two MoreSense sensors (see [below](#moresense-ms05)) and the newer Shelly relays in the walls, which have a Bluetooth scanner built in. The older Gen1 Shellys cannot do this.
 - **[Bermuda](https://github.com/agittins/bermuda)** estimates the distance to every scanner from the signal strength and picks the area of the nearest one. A scanner only counts once its device has an area in Home Assistant.
 
@@ -176,23 +176,10 @@ With the new Matter devices this has become a lot better.
 
 ### MoreSense MS05
 A good CO₂ sensor for its price, with a Sensirion SCD40 and an ESP32 inside.
-The original firmware sends its readings over MQTT, but it is closed source and cannot act as a Bluetooth proxy, so I replaced it with ESPHome without opening the case.
-
-The firmware itself turned out to be the manual.
-MoreSense offers the update as a `.bin` on its [download page](https://www.moresense-nl.com/downloads/), and the header of that image tells which chip is inside: a classic ESP32 with 4 MB flash.
-Further into the file is the Arduino board configuration it was built with, including the `min_spiffs` partition scheme, which gives each app slot 1.9 MB.
-That is enough for an ESPHome image with Bluetooth proxy of 1.3 MB.
-The update page of the sensor uses the standard ESP32 OTA path, which accepts any valid image for that chip, so I could upload the ESPHome OTA image there.
-
-Only the I²C pins of the SCD40 were nowhere to be found.
-I took the ESP32 defaults (GPIO21 and GPIO22) and let ESPHome scan the bus at boot.
-A wrong guess would have done no harm: the sensor still joins the WiFi, it just measures nothing, and the next attempt goes over the network.
-The guess was right.
-Both sensors kept their old entity IDs in Home Assistant, so their history continues.
-The configuration is in [`esphome/`](esphome/); going back to the original firmware means uploading the MoreSense `.bin` on the ESPHome web page of the sensor.
-
-The SCD40 sits right next to the ESP32 and warms up, so the temperature needs an offset.
-MoreSense corrected for that itself; with ESPHome I calibrate it against a separate thermometer in the attic.
+With the help of Claude Code I reverse engineered the firmware `.bin` from the MoreSense [download page](https://www.moresense-nl.com/downloads/), and rebuilt the firmware with ESPHome, so the sensors also act as Bluetooth proxy for the [room presence](#room-presence).
+The ESPHome configuration is on GitHub: [gastenkamer-luchtkwaliteit.yaml](https://github.com/gerritjandebruin/home-assistant/blob/main/esphome/gastenkamer-luchtkwaliteit.yaml) (the attic one only differs in name).
+The temperature calibration was not documented, so Claude worked it out by placing both sensors next to another thermometer overnight.
+I kept the entity IDs the same, so the history continues.
 
 ### Vegtrug
 I like the idea of a flower sensor very much, which is why I paid for this relatively expensive gadget.

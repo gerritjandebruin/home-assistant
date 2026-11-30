@@ -1,7 +1,7 @@
-# MoreSense MS05 (MS-C774) omgebouwd naar ESPHome: ESP32 (klassiek, 4 MB, min_spiffs) + Sensirion SCD40.
-# Eerste installatie via de MoreSense-webinterface (/FU) met de ota.bin; daarna gewoon ESPHome-OTA.
-# I2C-pinnen zijn niet gedocumenteerd: 21/22 is de ESP32-standaard; de scan in het log bevestigt het (SCD40 = 0x62).
-# Terug naar origineel: MS05_V2.1.2.bin (moresense-nl.com/downloads) uploaden via de ESPHome-webserver op poort 80.
+# MoreSense MS05 (MS-C774) converted to ESPHome: ESP32 (classic, 4 MB, min_spiffs) + Sensirion SCD40.
+# First install through the MoreSense web interface (/FU) with the ota.bin; after that regular ESPHome OTA.
+# The I2C pins are not documented: 21/22 is the ESP32 default; the scan in the log confirms it (SCD40 = 0x62).
+# Back to the original: upload MS05_V2.1.2.bin (moresense-nl.com/downloads) through the ESPHome web server on port 80.
 substitutions:
   name: zolder-luchtkwaliteit
   friendly_name: Zolder luchtkwaliteit
@@ -66,7 +66,7 @@ sensor:
       name: "Temperatuur"
     humidity:
       name: "Luchtvochtigheid"
-    temperature_offset: 4 °C
+    temperature_offset: 13.1 °C  # calibrated 2026-11-30: overnight next to a reference thermometer
     altitude_compensation: 5m
     update_interval: 60s
   - platform: wifi_signal
