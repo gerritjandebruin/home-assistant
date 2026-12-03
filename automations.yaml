@@ -183,18 +183,13 @@
     type: remote_button_short_press
     subtype: dim_up
     id: omhoog
-  - trigger: device
-    domain: zha
-    device_id: 5a9933c449a2a8068f6012de36a6e91d
-    type: remote_button_long_press
-    subtype: dim_up
+  - trigger: button.held
+    target:
+      entity_id: event.slaapkamer_afstandsbediening_knop_dimmen_omhoog
     id: omhoog_lang
-  - trigger: device
-    domain: zha
-    device_id: 5a9933c449a2a8068f6012de36a6e91d
-    type: remote_button_long_release
-    subtype: dim_up
-    id: los
+    options:
+      interval:
+        milliseconds: 300
   - trigger: device
     domain: zha
     device_id: 5a9933c449a2a8068f6012de36a6e91d
@@ -207,12 +202,6 @@
     type: remote_button_long_press
     subtype: dim_down
     id: omlaag_lang
-  - trigger: device
-    domain: zha
-    device_id: 5a9933c449a2a8068f6012de36a6e91d
-    type: remote_button_long_release
-    subtype: dim_down
-    id: los
   - trigger: device
     domain: zha
     device_id: 5a9933c449a2a8068f6012de36a6e91d
@@ -390,17 +379,12 @@
       sequence:
       - condition: template
         value_template: '{{ aan | count > 0 }}'
-      - repeat:
-          count: 12
-          sequence:
-          - action: light.turn_on
-            target:
-              entity_id: '{{ aan }}'
-            data:
-              brightness_step_pct: 10
-              transition: 0.3
-          - delay:
-              milliseconds: 300
+      - action: light.turn_on
+        target:
+          entity_id: '{{ aan }}'
+        data:
+          brightness_step_pct: 10
+          transition: 0.3
     - conditions:
       - condition: trigger
         id:
@@ -476,18 +460,14 @@
     subtype: turn_off
     id: Uitzetten
     trigger: device
-  - device_id: ef6cce96c0aff37b73773be4f1a30e2f
-    domain: zha
-    type: remote_button_long_release
-    subtype: dim_up
+  - trigger: button.held
+    target:
+      entity_id: event.slaapkamer_knop_gj_aan_knop
     id: Alles vol aan
-    trigger: device
-  - device_id: ef6cce96c0aff37b73773be4f1a30e2f
-    domain: zha
-    type: remote_button_long_release
-    subtype: dim_down
+  - trigger: button.held
+    target:
+      entity_id: event.slaapkamer_knop_gj_uit_knop
     id: Nachtstand
-    trigger: device
   conditions: []
   actions:
   - choose:
@@ -730,6 +710,14 @@
     subtype: turn_off
     trigger: device
     id: uit
+  - trigger: button.held
+    target:
+      entity_id: event.zolder_bureau_m_knop_aan_knop
+    id: lamp-aan
+  - trigger: button.held
+    target:
+      entity_id: event.zolder_bureau_m_knop_uit_knop
+    id: lamp-uit
   conditions: []
   actions:
   - choose:
@@ -751,6 +739,33 @@
         device_id: 88f3bd6155d65b4b9ac1c8964e27fa20
         entity_id: a4b1e2e1270d476cd119e59125d373af
         domain: switch
+    - conditions:
+      - condition: trigger
+        id:
+        - lamp-aan
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id: light.zolder
+      - action: climate.set_temperature
+        target:
+          entity_id: climate.airconditioner
+        data:
+          hvac_mode: '{% set t = states(''sensor.knmi_weer_temperatuur'') | float(states(''sensor.airconditioner_outdoor_temperature'')
+            | float(0)) %}{{ ''cool'' if t >= 15 else ''heat'' }}'
+          temperature: '{% set t = states(''sensor.knmi_weer_temperatuur'') | float(states(''sensor.airconditioner_outdoor_temperature'')
+            | float(0)) %}{{ 24 if t >= 15 else 19 }}'
+    - conditions:
+      - condition: trigger
+        id:
+        - lamp-uit
+      sequence:
+      - action: light.turn_off
+        target:
+          entity_id: light.zolder
+      - action: climate.turn_off
+        target:
+          entity_id: climate.airconditioner
   mode: single
   max_exceeded: silent
 - id: '1760072828171'
@@ -1368,18 +1383,14 @@
     subtype: turn_off
     trigger: device
     id: uit
-  - device_id: dba399be5f18d6a874165e6f8f4cf9c5
-    domain: zha
-    type: remote_button_long_press
-    subtype: dim_down
-    trigger: device
-    id: lamp-uit
-  - device_id: dba399be5f18d6a874165e6f8f4cf9c5
-    domain: zha
-    type: remote_button_long_press
-    subtype: dim_up
-    trigger: device
+  - trigger: button.held
+    target:
+      entity_id: event.zolder_bureau_gj_knop_aan_knop
     id: lamp-aan
+  - trigger: button.held
+    target:
+      entity_id: event.zolder_bureau_gj_knop_uit_knop
+    id: lamp-uit
   conditions: []
   actions:
   - choose:
@@ -1403,6 +1414,33 @@
         target:
           entity_id: switch.zolder_bureau_gj
         data: {}
+    - conditions:
+      - condition: trigger
+        id:
+        - lamp-aan
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id: light.zolder
+      - action: climate.set_temperature
+        target:
+          entity_id: climate.airconditioner
+        data:
+          hvac_mode: '{% set t = states(''sensor.knmi_weer_temperatuur'') | float(states(''sensor.airconditioner_outdoor_temperature'')
+            | float(0)) %}{{ ''cool'' if t >= 15 else ''heat'' }}'
+          temperature: '{% set t = states(''sensor.knmi_weer_temperatuur'') | float(states(''sensor.airconditioner_outdoor_temperature'')
+            | float(0)) %}{{ 24 if t >= 15 else 19 }}'
+    - conditions:
+      - condition: trigger
+        id:
+        - lamp-uit
+      sequence:
+      - action: light.turn_off
+        target:
+          entity_id: light.zolder
+      - action: climate.turn_off
+        target:
+          entity_id: climate.airconditioner
   mode: single
 - id: '1771609903515'
   alias: Badkamer verlichting plafond
@@ -2455,27 +2493,29 @@
   mode: restart
 - id: co2_rode_lamp
   alias: CO2 rode lamp
-  description: 'Waarschuwt per ruimte met een lamp, zodat je het ziet zonder telefoon. Knipperen alleen bij een echte overschrijding: komt de sensor terug uit unavailable of unknown, dan ziet HA dat ook als overschrijding.
-    Bij 1000 en bij 1100 ppm knippert de lamp één keer (0,7 s uit en terug in de oude
-    stand, of kort aan als hij uit stond): subtiel, met tijd om een raam of luik open
-    te zetten. De slaapkamerstrip knippert tussen 22:00 en 08:00 niet: ''s nachts
-    komt de slaapkamer in ongeveer 2 van de 5 nachten boven 1000 ppm, en een flits
-    zou je wekken. Boven 1200 ppm gaat hij op minimale felheid rood (de staande lamp
-    op zolder kan geen kleur en krijgt het kaarseffect); onder de 900 ppm komt de
-    vorige stand terug. Koppeling sensor → lamp staat in de variabele ''lampen''.
-    De vorige stand wordt bij de eerste overschrijding van 1200 bewaard in een tijdelijke
-    scène (scene.co2_<ruimte>), zodat een tweede keer boven 1200 de rode stand niet
-    als ''vorige'' opslaat; zolang die scène bestaat, knippert de lamp niet. Terugzetten
-    gebeurt alleen als de lamp nog in die alarmstand staat: heeft iemand hem intussen
-    zelf anders gezet, dan blijft dat zo. Eindigt de lamp na een alarm uit (teruggezet
-    naar uit, of intussen uitgezet door iemand, de aanwezigheidsautomation of het
-    12-uursvangnet), dan gaat hij eerst 1 s wit (2700 K, vol; de slaapkamerstrip op
-    20%, zoals de nachtstand) en dan uit: Hue onthoudt de laatste kleur, en anders
-    ging hij de volgende keer rood of als kaars aan. Dat korte witte licht is dus
-    ook het ''alles goed''-sein. Na een herstart van HA is de scène weg; staat de
-    lamp dan nog rood, dan gaat hij via wit uit. Let op: de aanwezigheids- en gang-automations
-    van de woonkamerstrip doen niets zolang die aan staat, dus bij rood gaat de gewone
-    verlichting daar niet vanzelf aan, en na het terugzetten naar ''uit'' ook niet.'
+  description: 'Waarschuwt per ruimte met een lamp, zodat je het ziet zonder telefoon.
+    Knipperen alleen bij een echte overschrijding: komt de sensor terug uit unavailable
+    of unknown, dan ziet HA dat ook als overschrijding. Bij 1000 en bij 1100 ppm knippert
+    de lamp één keer (0,7 s uit en terug in de oude stand, of kort aan als hij uit
+    stond): subtiel, met tijd om een raam of luik open te zetten. De slaapkamerstrip
+    knippert tussen 22:00 en 08:00 niet: ''s nachts komt de slaapkamer in ongeveer
+    2 van de 5 nachten boven 1000 ppm, en een flits zou je wekken. Boven 1200 ppm
+    gaat hij op minimale felheid rood (de staande lamp op zolder kan geen kleur en
+    krijgt het kaarseffect); onder de 900 ppm komt de vorige stand terug. Koppeling
+    sensor → lamp staat in de variabele ''lampen''. De vorige stand wordt bij de eerste
+    overschrijding van 1200 bewaard in een tijdelijke scène (scene.co2_<ruimte>),
+    zodat een tweede keer boven 1200 de rode stand niet als ''vorige'' opslaat; zolang
+    die scène bestaat, knippert de lamp niet. Terugzetten gebeurt alleen als de lamp
+    nog in die alarmstand staat: heeft iemand hem intussen zelf anders gezet, dan
+    blijft dat zo. Eindigt de lamp na een alarm uit (teruggezet naar uit, of intussen
+    uitgezet door iemand, de aanwezigheidsautomation of het 12-uursvangnet), dan gaat
+    hij eerst 1 s wit (2700 K, vol; de slaapkamerstrip op 20%, zoals de nachtstand)
+    en dan uit: Hue onthoudt de laatste kleur, en anders ging hij de volgende keer
+    rood of als kaars aan. Dat korte witte licht is dus ook het ''alles goed''-sein.
+    Na een herstart van HA is de scène weg; staat de lamp dan nog rood, dan gaat hij
+    via wit uit. Let op: de aanwezigheids- en gang-automations van de woonkamerstrip
+    doen niets zolang die aan staat, dus bij rood gaat de gewone verlichting daar
+    niet vanzelf aan, en na het terugzetten naar ''uit'' ook niet.'
   triggers:
   - trigger: numeric_state
     entity_id:
@@ -2512,7 +2552,7 @@
       - condition: trigger
         id: knipper
       - condition: template
-        value_template: "{{ trigger.from_state.state | is_number }}"
+        value_template: '{{ trigger.from_state.state | is_number }}'
       - condition: template
         value_template: '{{ state_attr(scene, ''entity_id'') is none }}'
       - condition: template
@@ -2646,3 +2686,44 @@
     kaars: '{{ lamp in [''light.zolder_staande_lamp''] }}'
     knipper_id: co2_knipper_{{ lampen[trigger.entity_id].split('.')[1] }}
   mode: parallel
+- id: eenmalig_wasmachine_klep_open_20261201
+  alias: Wasmachine - klep open voor uitgestelde was (eenmalig 1 dec)
+  description: 'Eenmalig: uitgestelde start van de wasmachine om ~17:20 op 2026-12-01.
+    Opent de klep om 17:15; de klep sluit zichzelf na 150 min. Schakelt zichzelf daarna
+    uit en mag weg.'
+  triggers:
+  - trigger: time
+    at: '17:15:00'
+  conditions:
+  - condition: template
+    value_template: '{{ now().date() | string == ''2026-12-01'' }}'
+  actions:
+  - repeat:
+      sequence:
+      - target:
+          entity_id: switch.wasmachine_watertoevoer
+        action: switch.turn_on
+      - delay:
+          seconds: 20
+      until:
+      - condition: or
+        conditions:
+        - condition: state
+          entity_id: switch.wasmachine_watertoevoer
+          state: 'on'
+        - condition: template
+          value_template: '{{ repeat.index >= 30 }}'
+  - then:
+    - data:
+        message: De klep reageerde om 17:15 niet; de uitgestelde was krijgt geen water.
+        title: Wasmachineklep niet open
+      action: notify.mobile_app_fairphone_6_gj
+      continue_on_error: true
+    if:
+    - condition: state
+      entity_id: switch.wasmachine_watertoevoer
+      state: 'off'
+  - target:
+      entity_id: '{{ this.entity_id }}'
+    action: automation.turn_off
+  mode: single
