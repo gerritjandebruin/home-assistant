@@ -29,11 +29,13 @@ It is interactive: I can click a lamp or appliance on the plan to control it, an
 - The walk-in closet, storage room and shed switch their light on when the door opens and off when it closes.
 - The bike shed lights up on movement in the dark and switches off after 10 minutes.
 - The light strip in the living room switches on when someone is present and it is dark, and off when the room is empty.
-- The bedroom is controlled with a remote and two buttons, including a night setting with only the strip at 20%.
+- The bedroom is controlled with a remote and two buttons, including a night setting with only the strip at 20%. Holding a button acts the moment you press it, and holding the dim button keeps dimming until you let go.
 - The landing light stays off while the door to the roof terrace is open, so it does not attract insects.
 
 **Air and climate**
 - I get a notification when CO₂ in a room rises above 1000 ppm, and again above 1200 ppm, so I know when to open a window. I measure CO₂ in the living room, the bedroom, the attic and the guest room. The living room has an Apollo AIR-1, which also measures particulate matter and runs on ESPHome.
+- A lamp in the living room, the bedroom and the attic shows the CO₂ level too, so I see it without looking at my phone. It blinks once at 1000 and at 1100 ppm, turns dim red above 1200 ppm (the attic lamp has no colour and flickers like a candle instead) and returns to how it was below 900 ppm. The bedroom strip does not blink at night, because a flash would wake us. If someone changed the lamp in the meantime, their setting stays. A lamp that ends up off first shows white for a second, because Hue remembers the last colour and would otherwise come on red next time.
+- Holding a desk button in the attic switches on the lights and the air conditioner: heating to 19 °C when it is below 15 °C outside, cooling to 24 °C above that. Holding the off button switches both off. I don't use the air conditioner's own auto mode, because on a sunny attic it would start cooling in the middle of winter.
 - I get a notification when the air conditioner is still on while nobody has been home for an hour, or when it has been on for 12 hours.
 - I get a notification when the shed drops below 5 °C, because frost can damage the water pipes and the central heating installation there.
 
@@ -203,6 +205,7 @@ Feel free to ask about other experiences by opening an [issue](https://github.co
 Reconstructed from my Home Assistant history, this repository and my receipts, so the early years are incomplete.
 
 **2026**
+- December: buttons use the new hold triggers of Home Assistant 2026.12; the attic desk buttons also control the air conditioner.
 - November: cleaned up this repository and this page; moved to quarter-hour energy prices; room presence with Bluetooth (Bermuda); MoreSense CO₂ sensors moved to ESPHome.
 - October: air conditioner (Midea) installed.
 - August: Roborock robot vacuum; SONOFF presence sensor in the living room and a water valve on the washing machine.
