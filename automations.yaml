@@ -2686,3 +2686,127 @@
     kaars: '{{ lamp in [''light.zolder_staande_lamp''] }}'
     knipper_id: co2_knipper_{{ lampen[trigger.entity_id].split('.')[1] }}
   mode: parallel
+- id: ns_storing_mirjam_slaapkamerstrip
+  alias: 'NS-storing Mirjam: slaapkamerstrip geel'
+  description: Op werkdagen tussen 7:00 en 9:30 wordt de slaapkamerstrip geel als
+    Mirjams trein Utrecht – Den Haag (sensor.mirjam_vertrek) uitvalt, een afwijkende
+    status heeft of 5 minuten of meer vertraging heeft. Alleen op dagen dat Mirjams
+    wekker vóór 9:30 is gegaan (input_boolean.mirjam_wekker_vandaag, gezet door de
+    wekkertrigger op de sensor Volgende wekker van haar telefoon, alleen wekkers uit
+    de klok-app), zodat de strip niemand wekt. Bestaat die sensor niet, dan geldt
+    elke werkdag. Het weekend telt nooit mee. De vorige stand wordt bewaard in scene.ns_slaapkamer_strip
+    en teruggezet als de storing voorbij is of om 9:30, maar alleen als de strip nog
+    geel is. Eindigt hij uit, dan eerst kort wit, omdat Hue anders de volgende keer
+    geel aangaat.
+  triggers:
+  - trigger: time
+    at: sensor.fairphone_6_mirjam_next_alarm
+    id: wekker
+  - trigger: time
+    at: 07:00:00
+    id: check
+  - trigger: time
+    at: 09:30:00
+    id: einde
+  - trigger: state
+    entity_id: sensor.mirjam_vertrek
+    id: check
+  - trigger: time_pattern
+    minutes: /5
+    id: check
+  conditions: []
+  actions:
+  - variables:
+      strip: light.slaapkamer_strip
+      scene: scene.ns_slaapkamer_strip
+      venster: '{{ today_at(''07:00'') <= now() < today_at(''09:30'') }}'
+      geen_wekkersensor: '{{ ''sensor.fairphone_6_mirjam_next_alarm'' not in states.sensor
+        | map(attribute=''entity_id'') | list }}'
+      storing: '{% set s = ''sensor.mirjam_vertrek'' %}{% set st = state_attr(s, ''status'')
+        %}{% set ns = namespace(m=0) %}{% for k in [''departure'', ''arrival''] %}{%
+        set p = state_attr(s, k ~ ''_time_planned'') %}{% set a = state_attr(s, k
+        ~ ''_time_actual'') %}{% if p and a and today_at(p) and today_at(a) %}{% set
+        ns.m = [ns.m, (today_at(a) - today_at(p)).total_seconds() / 60] | max %}{%
+        endif %}{% endfor %}{{ has_value(s) and ((st is not none and st != ''normal'')
+        or ns.m >= 5) }}'
+  - if:
+    - condition: trigger
+      id: wekker
+    - condition: template
+      value_template: '{{ now() < today_at(''09:30'') }}'
+    - condition: template
+      value_template: '{{ state_attr(''sensor.fairphone_6_mirjam_next_alarm'', ''Package'')
+        in [none, ''com.google.android.deskclock''] }}'
+    then:
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.mirjam_wekker_vandaag
+  - if:
+    - condition: trigger
+      id: einde
+    then:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.mirjam_wekker_vandaag
+  - variables:
+      reist: '{{ now().isoweekday() <= 5 and (is_state(''input_boolean.mirjam_wekker_vandaag'',''on'')
+        or geen_wekkersensor) }}'
+      actief: '{{ state_attr(scene, ''entity_id'') is not none }}'
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ venster and reist and storing }}'
+      sequence:
+      - if:
+        - condition: template
+          value_template: '{{ not actief }}'
+        then:
+        - action: scene.create
+          data:
+            scene_id: ns_slaapkamer_strip
+            snapshot_entities:
+            - light.slaapkamer_strip
+      - action: light.turn_on
+        target:
+          entity_id: light.slaapkamer_strip
+        data:
+          rgb_color:
+          - 255
+          - 170
+          - 0
+          brightness_pct: 60
+    - conditions:
+      - condition: template
+        value_template: '{{ actief and not (venster and reist and storing) }}'
+      sequence:
+      - if:
+        - condition: template
+          value_template: '{% set hs = state_attr(strip, ''hs_color'') %}{{ is_state(strip,
+            ''on'') and hs is not none and 30 <= hs[0] <= 55 and hs[1] > 70 }}'
+        then:
+        - action: scene.turn_on
+          target:
+            entity_id: scene.ns_slaapkamer_strip
+        - delay:
+            seconds: 1
+        - if:
+          - condition: state
+            entity_id: light.slaapkamer_strip
+            state: 'off'
+          then:
+          - action: light.turn_on
+            target:
+              entity_id: light.slaapkamer_strip
+            data:
+              color_temp_kelvin: 2700
+              brightness_pct: 20
+          - delay:
+              seconds: 1
+          - action: light.turn_off
+            target:
+              entity_id: light.slaapkamer_strip
+      - action: scene.delete
+        target:
+          entity_id: scene.ns_slaapkamer_strip
+  mode: queued
+  max: 10
