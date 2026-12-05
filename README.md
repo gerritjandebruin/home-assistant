@@ -30,6 +30,7 @@ It is interactive: I can click a lamp or appliance on the plan to control it, an
 - The bike shed lights up on movement in the dark and switches off after 10 minutes.
 - The light strip in the living room switches on when someone is present and it is dark, and off when the room is empty.
 - The bedroom is controlled with a remote and two buttons, including a night setting with only the strip at 20%. Holding a button acts the moment you press it, and holding the dim button keeps dimming until you let go.
+- On weekday mornings the bedroom strip turns yellow when my partner's train to work is cancelled or at least 5 minutes late, using the Nederlandse Spoorwegen integration. It only does so after my partner's phone alarm has gone off, so it never wakes anyone, and it returns to how it was once the disruption is over.
 - The landing light stays off while the door to the roof terrace is open, so it does not attract insects.
 
 **Air and climate**
@@ -205,7 +206,7 @@ Feel free to ask about other experiences by opening an [issue](https://github.co
 Reconstructed from my Home Assistant history, this repository and my receipts, so the early years are incomplete.
 
 **2026**
-- December: buttons use the new hold triggers of Home Assistant 2026.12; the attic desk buttons also control the air conditioner.
+- December: buttons use the new hold triggers of Home Assistant 2026.12; the attic desk buttons also control the air conditioner; the bedroom strip warns for train disruptions.
 - November: cleaned up this repository and this page; moved to quarter-hour energy prices; room presence with Bluetooth (Bermuda); MoreSense CO₂ sensors moved to ESPHome.
 - October: air conditioner (Midea) installed.
 - August: Roborock robot vacuum; SONOFF presence sensor in the living room and a water valve on the washing machine.
