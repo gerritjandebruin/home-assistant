@@ -27,6 +27,15 @@ template:
           {% set s = 'sensor.thuisaccu_laadtoestand' %}
           {{ (state_attr(s, 'laden') or 0) - (state_attr(s, 'ontladen') or 0) }}
         availability: "{{ has_value('sensor.thuisaccu_laadtoestand') }}"
+      # Het portaal geeft geen capaciteit of SOH: laadtoestand maal de nominale 6,56 kWh
+      # (twee modules). Slijtage zie je hier dus niet in terug.
+      - name: Thuisaccu inhoud
+        unique_id: thuisaccu_portal_inhoud
+        unit_of_measurement: kWh
+        device_class: energy_storage
+        state_class: measurement
+        state: "{{ (states('sensor.thuisaccu_laadtoestand') | float * 6.56 / 100) | round(2) }}"
+        availability: "{{ has_value('sensor.thuisaccu_laadtoestand') }}"
       - name: Thuisaccu PV-vermogen
         unique_id: thuisaccu_portal_pv
         unit_of_measurement: W
