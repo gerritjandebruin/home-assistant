@@ -2,9 +2,6 @@ default_config:
 
 recorder:
   purge_keep_days: 60
-  exclude:
-    entities:
-      - sensor.zonnepanelen_output_power
 
 zha:
   custom_quirks_path: /config/zha_quirks/

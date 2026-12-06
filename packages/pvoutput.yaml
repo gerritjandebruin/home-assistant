@@ -1,0 +1,27 @@
+# Live-status naar PVOutput (systeem nieuwengeland), elke 5 minuten. Voorheen deed Grott dit
+# voor de Growatt. Bron is de SMA-portaalroute uit thuisaccu_portal.yaml: v1 is de cumulatieve
+# opwek (c1=2, PVOutput rekent zelf het dagtotaal uit), v2 het PV-vermogen, v4 het huisverbruik.
+rest_command:
+  pvoutput_status:
+    url: https://pvoutput.org/service/r2/addstatus.jsp
+    method: post
+    headers:
+      X-Pvoutput-Apikey: !secret pvoutput_api_key
+      X-Pvoutput-SystemId: !secret pvoutput_system_id
+    content_type: application/x-www-form-urlencoded
+    payload: >-
+      d={{ now().strftime('%Y%m%d') }}&t={{ now().strftime('%H:%M') }}&c1=2&v1={{ (states('sensor.zonnepanelen_energie_sma') | float * 1000) | round(0) | int }}&v2={{ states('sensor.thuisaccu_pv_vermogen') | float(0) | round(0) | int }}{% set v = state_attr('sensor.thuisaccu_laadtoestand', 'verbruik') %}{% if v is number %}&v4={{ v | round(0) | int }}{% endif %}
+
+automation:
+  - id: pvoutput_status_upload
+    alias: PVOutput - status uploaden
+    description: Stuurt elke 5 minuten opwek en verbruik naar PVOutput. Zie packages/pvoutput.yaml.
+    mode: single
+    triggers:
+      - trigger: time_pattern
+        minutes: /5
+    conditions:
+      - condition: template
+        value_template: "{{ has_value('sensor.zonnepanelen_energie_sma') and has_value('sensor.thuisaccu_pv_vermogen') }}"
+    actions:
+      - action: rest_command.pvoutput_status

@@ -57,7 +57,7 @@ It is interactive: I can click a lamp or appliance on the plan to control it, an
 - **WiFi:** a fibre router in the living room and a TP-Link Archer AX55 as second access point. Besides the main network there are separate IoT networks for devices that only do 2.4 GHz, such as the ESPHome boards.
 - **Zigbee:** I have two Zigbee networks. A ConBee II stick on the Raspberry Pi runs [ZHA](https://www.home-assistant.io/integrations/zha/) for the IKEA, Aqara, TuYa and SONOFF devices; the Philips Hue lights are on the Hue Bridge Pro.
 - **Matter over Thread:** my newer IKEA devices use Thread. The Google Nest Hub is the Thread border router.
-- **MQTT:** a Mosquitto broker on the Raspberry Pi receives data from the Tasmota plugs and the solar inverter (through Grott).
+- **MQTT:** a Mosquitto broker on the Raspberry Pi receives data from the Tasmota plugs.
 - **Remote access:** through a reverse proxy on the NAS, with Tailscale as an alternative.
 
 Almost everything is controlled locally and keeps working without internet. The exceptions are the Vaillant thermostat and the energy prices of Frank Energie, which come from the cloud.
@@ -75,13 +75,13 @@ The built-in iBeacon integration ignores such beacons by default, and once you a
 Bermuda reads the beacon itself and does not need that setting.
 
 ## Energy
-- **Solar:** 8 LONGi panels of 365 Wp, 2.9 kWp in total, in two strings on a roof with a 20° pitch: one facing south-south-west and one facing north-north-east. The north-facing string still produces about two thirds of what the south-facing one does. I read the Growatt inverter locally with [Grott](https://github.com/johanmeijer/grott), and [Forecast.Solar](https://forecast.solar) predicts the production.
+- **Solar:** 8 LONGi panels of 365 Wp, 2.9 kWp in total, in two strings on a roof with a 20° pitch: one facing south-south-west and one facing north-north-east. The north-facing string still produces about two thirds of what the south-facing one does. The SMA inverter can't be read locally yet, so for now Home Assistant reads it from Sunny Portal and uploads the production to [PVOutput](https://pvoutput.org/list.jsp?userid=112973). [Forecast.Solar](https://forecast.solar) predicts the production.
 - **Grid connection:** 3 × 25 A since July 2026, mainly so I can make more use of cheap electricity on my dynamic contract and charge the Tesla much faster. I read the smart meter through a HomeWizard P1 meter.
 - **Contract:** a dynamic contract with [Frank Energie](https://www.frankenergie.nl), with a different price every quarter of an hour. The Energy dashboard in Home Assistant calculates with the same prices as my bill.
 - **Car:** I charge a Tesla Model 3 at home with a [Peblar](https://www.peblar.com) charger. I no longer use evcc for this: Frank Energie lets me choose between smart charging and boost charging. Smart charging also takes grid congestion into account. That sometimes moves my charging to a more expensive moment, but one that the grid in my street can handle better, and I get a small compensation for it.
 - **Per device:** smart plugs measure the big consumers: washing machine, dryer, dishwasher, oven, microwave, fridges and the boiling-water tap.
 - **Gas and water:** a Vaillant boiler heats the house. My water meter is read by the [Muino water meter sensor](https://github.com/gerritjandebruin/watermeter-esphome) with an ESP32, which picks up the optical pulse and reports my water use through ESPHome.
-- **Home battery:** I have already bought an SMA home battery, but it is not connected yet. The plan is to store my solar power in it, and to use it as backup power for the whole house.
+- **Home battery:** a second-hand SMA hybrid inverter with a 6.5 kWh battery in the shed, since November 2026. It stores my solar power for the evening and serves as backup power for the whole house.
 
 ## Devices
 The following table lists the devices in my home automation.
@@ -143,7 +143,7 @@ When buying new devices, I keep the following in mind:
 | Smart display | Google | [Nest Hub 2nd gen](https://store.google.com/nl/product/nest_hub_2nd_gen) | [manual](https://support.google.com/googlenest/answer/7029281) | WiFi, Thread border router | Google Cast | Local | Mains | - | Living room | In use | 2023-11 | Google Store | €100 | 1 |
 | Smart plug | NOUS | [A1T (Tasmota)](https://nous.technology/product/nous-a1t.html) | [manual](https://templates.blakadder.com/nous_A1T.html) | WiFi | Tasmota | Local | Mains | - | Kitchen (×4), Shed | In use | 2024-08 | mediarath | €25 | 5 |
 | Smart plug | Shelly | [Plug S](https://shop.shelly.cloud/shelly-plug-s-wifi-smart-home-automation) | [manual](https://kb.shelly.cloud/knowledge-base/shelly-plug-s) | WiFi | Shelly | Local | Mains | - | Walk-in closet, Kitchen, Attic (×4) | In use | 2022-05 | Shelly | €15 | 6 |
-| Solar inverter | Growatt | 3000TL-XE with ShineLan-X | [manual](https://github.com/johanmeijer/grott/wiki) | LAN, MQTT (via [Grott](https://github.com/johanmeijer/grott)) | Grott | Local, plus [PVOutput](https://pvoutput.org/list.jsp?userid=112973) | Mains | - | Attic | In use | 2020-12 | Sundriven | ~€623 | 1 |
+| Solar inverter | SMA | Sunny Tripower 6.0 SE with a 6.5 kWh battery | - | LAN | Sunny Portal (for now) | Cloud, plus [PVOutput](https://pvoutput.org/list.jsp?userid=112973) | Mains | - | Shed | In use | 2026-11 | second-hand | - | 1 |
 | Thermometer | Aqara | [lumi.weather](https://aliexpress.com/item/32888389905.html) (w/ humidity, pressure) | [manual](https://www.zigbee2mqtt.io/devices/WSDCGQ11LM.html) | Zigbee | ZHA | Local | CR2032 | about once a year | Bathroom | In use | - | AliExpress | €43 | 1 |
 | Thermometer | IKEA | TIMMERFLOTTE (w/ humidity) | [manual](https://www.ikea.com/nl/en/p/timmerflotte-temperature-humidity-sensor-smart-30597606/) | Matter (Thread) | Matter | Local | 2× AAA (rechargeable) | no replacement yet (since Jul 2026) | Shed | In use | - | IKEA | €10* | 1 |
 | Thermometer | TuYa | [TS0201](https://aliexpress.com/item/4001179535195.html) (w/ humidity and display) | [manual](https://www.zigbee2mqtt.io/devices/TS0201.html) | Zigbee | ZHA | Local | 2× AAA (rechargeable) | about twice a year | Living room, Attic | In use | - | AliExpress | €16 | 2 |
@@ -207,7 +207,7 @@ Reconstructed from my Home Assistant history, this repository and my receipts, s
 
 **2026**
 - December: buttons use the new hold triggers of Home Assistant 2026.12; the attic desk buttons also control the air conditioner; the bedroom strip warns for train disruptions.
-- November: cleaned up this repository and this page; moved to quarter-hour energy prices; room presence with Bluetooth (Bermuda); MoreSense CO₂ sensors moved to ESPHome.
+- November: SMA inverter with a home battery replaced the Growatt inverter; cleaned up this repository and this page; moved to quarter-hour energy prices; room presence with Bluetooth (Bermuda); MoreSense CO₂ sensors moved to ESPHome.
 - October: air conditioner (Midea) installed.
 - August: Roborock robot vacuum; SONOFF presence sensor in the living room and a water valve on the washing machine.
 - July: grid connection upgraded to 3 phases with a smart meter, read with a HomeWizard P1 meter; first IKEA Matter-over-Thread sensors and buttons; solar forecast added.

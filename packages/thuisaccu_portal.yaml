@@ -1,0 +1,94 @@
+# Thuisaccu (SMA Sunny Tripower 6.0 SE) via Sunny Portal, zolang de omvormer lokaal
+# niet uit te lezen is: geen gebruikerswachtwoord voor de webinterface, Modbus TCP staat uit.
+# Interne portal-API, kan zonder aankondiging breken. Vervangen door de SMA-integratie of
+# Modbus zodra lokale toegang er is, en dan dit bestand en scripts/sma_portal.py weggooien.
+command_line:
+  - sensor:
+      name: Thuisaccu laadtoestand
+      unique_id: thuisaccu_portal_soc
+      command: python3 /config/scripts/sma_portal.py
+      scan_interval: 120
+      command_timeout: 30
+      unit_of_measurement: "%"
+      device_class: battery
+      state_class: measurement
+      value_template: "{{ value_json.soc }}"
+      json_attributes: [laden, ontladen, pv, verbruik, netafname, teruglevering, tijd]
+
+template:
+  - sensor:
+      - name: Thuisaccu vermogen
+        unique_id: thuisaccu_portal_vermogen
+        # Positief = laden, negatief = ontladen
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        state: >
+          {% set s = 'sensor.thuisaccu_laadtoestand' %}
+          {{ (state_attr(s, 'laden') or 0) - (state_attr(s, 'ontladen') or 0) }}
+        availability: "{{ has_value('sensor.thuisaccu_laadtoestand') }}"
+      - name: Thuisaccu PV-vermogen
+        unique_id: thuisaccu_portal_pv
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        state: "{{ state_attr('sensor.thuisaccu_laadtoestand', 'pv') or 0 }}"
+        availability: "{{ has_value('sensor.thuisaccu_laadtoestand') }}"
+      # Laden en ontladen apart, omdat de integraalsensoren hieronder alleen optellen
+      - name: Thuisaccu laadvermogen
+        unique_id: thuisaccu_portal_laadvermogen
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        state: "{{ state_attr('sensor.thuisaccu_laadtoestand', 'laden') or 0 }}"
+        availability: "{{ has_value('sensor.thuisaccu_laadtoestand') }}"
+      - name: Thuisaccu ontlaadvermogen
+        unique_id: thuisaccu_portal_ontlaadvermogen
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        state: "{{ state_attr('sensor.thuisaccu_laadtoestand', 'ontladen') or 0 }}"
+        availability: "{{ has_value('sensor.thuisaccu_laadtoestand') }}"
+  # Label Probleem → automation "Probleem waarschuwing". Aan als het script een uur niets
+  # oplevert (inlog, token of API kapot) of als het portaal al een half uur geen verse
+  # data van de omvormer heeft ('tijd' is lokale tijd zonder zone).
+  - binary_sensor:
+      - name: Thuisaccu koppeling probleem
+        unique_id: thuisaccu_portal_probleem
+        device_class: problem
+        icon: mdi:home-battery-outline
+        delay_on: "01:00:00"
+        state: >
+          {% set s = 'sensor.thuisaccu_laadtoestand' %}
+          {% set t = state_attr(s, 'tijd') %}
+          {{ not has_value(s) or t is none
+             or (now() - as_local(as_datetime(t))).total_seconds() > 1800 }}
+
+# Energie voor het Energy Dashboard: integraal van het vermogen, want het portaal geeft
+# geen tellerstanden. Om de 2 minuten een meting, dus een benadering. method left omdat
+# elke meting geldt tot de volgende; max_sub_interval telt door als de waarde niet verandert.
+sensor:
+  - platform: integration
+    name: Thuisaccu energie geladen
+    unique_id: thuisaccu_portal_energie_geladen
+    source: sensor.thuisaccu_laadvermogen
+    method: left
+    unit_prefix: k
+    round: 3
+    max_sub_interval: { minutes: 5 }
+  - platform: integration
+    name: Thuisaccu energie ontladen
+    unique_id: thuisaccu_portal_energie_ontladen
+    source: sensor.thuisaccu_ontlaadvermogen
+    method: left
+    unit_prefix: k
+    round: 3
+    max_sub_interval: { minutes: 5 }
+  - platform: integration
+    name: Zonnepanelen energie SMA
+    unique_id: thuisaccu_portal_energie_pv
+    source: sensor.thuisaccu_pv_vermogen
+    method: left
+    unit_prefix: k
+    round: 3
+    max_sub_interval: { minutes: 5 }
