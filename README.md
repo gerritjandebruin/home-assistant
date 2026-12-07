@@ -61,7 +61,7 @@ It is interactive: I can click a lamp or appliance on the plan to control it, an
 - **MQTT:** a Mosquitto broker on the Raspberry Pi receives data from the Tasmota plugs.
 - **Remote access:** through a reverse proxy on the NAS, with Tailscale as an alternative.
 
-Almost everything is controlled locally and keeps working without internet. The exceptions are the Vaillant thermostat, the energy prices of Frank Energie and, until the SMA inverter can be read locally, the solar production and the home battery through Sunny Portal.
+Almost everything is controlled locally and keeps working without internet. The exceptions are the Vaillant thermostat, the energy prices of Frank Energie and the charging windows of the home battery, which Home Assistant sets through Sunny Portal until Modbus is enabled on the inverter.
 
 ## Room presence
 Home Assistant knows in which room my phone is, so I can look it up when I have lost it somewhere in the house.
@@ -76,7 +76,7 @@ The built-in iBeacon integration ignores such beacons by default, and once you a
 Bermuda reads the beacon itself and does not need that setting.
 
 ## Energy
-- **Solar:** 8 LONGi panels of 365 Wp, 2.9 kWp in total, in two strings on a roof with a 20° pitch: one facing south-south-west and one facing north-north-east. The north-facing string still produces about two thirds of what the south-facing one does. The SMA inverter can't be read locally yet, so for now Home Assistant reads it from Sunny Portal and uploads the production to [PVOutput](https://pvoutput.org/list.jsp?userid=112973). [Forecast.Solar](https://forecast.solar) predicts the production.
+- **Solar:** 8 LONGi panels of 365 Wp, 2.9 kWp in total, in two strings on a roof with a 20° pitch: one facing south-south-west and one facing north-north-east. The north-facing string still produces about two thirds of what the south-facing one does. Home Assistant reads the SMA inverter locally and uploads the production to [PVOutput](https://pvoutput.org/list.jsp?userid=112973). [Forecast.Solar](https://forecast.solar) predicts the production.
 - **Grid connection:** 3 × 25 A since July 2026, mainly so I can make more use of cheap electricity on my dynamic contract and charge the Tesla much faster. I read the smart meter through a HomeWizard P1 meter.
 - **Contract:** a dynamic contract with [Frank Energie](https://www.frankenergie.nl), with a different price every quarter of an hour. The Energy dashboard in Home Assistant calculates with the same prices as my bill.
 - **Car:** I charge a Tesla Model 3 at home with a [Peblar](https://www.peblar.com) charger. I no longer use evcc for this: Frank Energie lets me choose between smart charging and boost charging. Smart charging also takes grid congestion into account. That sometimes moves my charging to a more expensive moment, but one that the grid in my street can handle better, and I get a small compensation for it.
@@ -144,7 +144,7 @@ When buying new devices, I keep the following in mind:
 | Smart display | Google | [Nest Hub 2nd gen](https://store.google.com/nl/product/nest_hub_2nd_gen) | [manual](https://support.google.com/googlenest/answer/7029281) | WiFi, Thread border router | Google Cast | Local | Mains | - | Living room | In use | 2023-11 | Google Store | €100 | 1 |
 | Smart plug | NOUS | [A1T (Tasmota)](https://nous.technology/product/nous-a1t.html) | [manual](https://templates.blakadder.com/nous_A1T.html) | WiFi | Tasmota | Local | Mains | - | Kitchen (×4), Shed | In use | 2024-08 | mediarath | €25 | 5 |
 | Smart plug | Shelly | [Plug S](https://shop.shelly.cloud/shelly-plug-s-wifi-smart-home-automation) | [manual](https://kb.shelly.cloud/knowledge-base/shelly-plug-s) | WiFi | Shelly | Local | Mains | - | Walk-in closet, Kitchen, Attic (×4) | In use | 2022-05 | Shelly | €15 | 6 |
-| Solar inverter | SMA | Sunny Tripower 6.0 SE with a 6.5 kWh battery | - | LAN | Sunny Portal (for now) | Cloud, plus [PVOutput](https://pvoutput.org/list.jsp?userid=112973) | Mains | - | Shed | In use | 2026-12 | second-hand | - | 1 |
+| Solar inverter | SMA | Sunny Tripower 6.0 SE with a 6.5 kWh battery | - | LAN | SMA | Local (charging windows via Sunny Portal), plus [PVOutput](https://pvoutput.org/list.jsp?userid=112973) | Mains | - | Shed | In use | 2026-12 | second-hand | - | 1 |
 | Thermometer | Aqara | [lumi.weather](https://aliexpress.com/item/32888389905.html) (w/ humidity, pressure) | [manual](https://www.zigbee2mqtt.io/devices/WSDCGQ11LM.html) | Zigbee | ZHA | Local | CR2032 | about once a year | Bathroom | In use | - | AliExpress | €43 | 1 |
 | Thermometer | IKEA | TIMMERFLOTTE (w/ humidity) | [manual](https://www.ikea.com/nl/en/p/timmerflotte-temperature-humidity-sensor-smart-30597606/) | Matter (Thread) | Matter | Local | 2× AAA (rechargeable) | no replacement yet (since Jul 2026) | Shed | In use | - | IKEA | €10* | 1 |
 | Thermometer | TuYa | [TS0201](https://aliexpress.com/item/4001179535195.html) (w/ humidity and display) | [manual](https://www.zigbee2mqtt.io/devices/TS0201.html) | Zigbee | ZHA | Local | 2× AAA (rechargeable) | about twice a year | Living room, Attic | In use | - | AliExpress | €16 | 2 |

@@ -1,0 +1,122 @@
+# Thuisaccu (SMA Sunny Tripower 6.0 SE) lokaal via de SMA-integratie (groep Gebruiker,
+# sensor.sn_3017463959_*). De sensoren hieronder houden de namen uit de tijd van de portaalroute,
+# zodat dashboards, automations, PVOutput en scripts/accu_plan.py ongewijzigd doorwerken.
+# Het Energy Dashboard gebruikt de echte tellers van de omvormer (battery_charge_total,
+# battery_discharge_total, pv_gen_meter). Laadvensters schrijven gaat nog via het portaal
+# (scripts/sma_portal.py) tot Modbus TCP aan staat; dat kan alleen de installateur.
+template:
+  - trigger:
+      - trigger: time_pattern
+        minutes: /1
+      - trigger: state
+        entity_id:
+          - sensor.sn_3017463959_battery_soc_total
+          - sensor.sn_3017463959_metering_power_absorbed
+          - sensor.sn_3017463959_battery_power_charge_total
+          - sensor.sn_3017463959_battery_power_discharge_total
+    sensor:
+      # 'tijd' is het laatste moment dat de omvormer antwoordde; de airco-melding en de
+      # koppelingsmelding gebruiken dat om te zien of de omvormer nog bereikbaar is.
+      - name: Thuisaccu laadtoestand
+        unique_id: thuisaccu_soc
+        unit_of_measurement: "%"
+        device_class: battery
+        state_class: measurement
+        state: "{{ states('sensor.sn_3017463959_battery_soc_total') }}"
+        availability: "{{ has_value('sensor.sn_3017463959_battery_soc_total') }}"
+        attributes:
+          laden: "{{ states('sensor.sn_3017463959_battery_power_charge_total') | int(0) }}"
+          ontladen: "{{ states('sensor.sn_3017463959_battery_power_discharge_total') | int(0) }}"
+          pv: "{{ states('sensor.sn_3017463959_pv_power') | int(0) }}"
+          netafname: "{{ states('sensor.sn_3017463959_metering_power_absorbed') | int(0) }}"
+          teruglevering: "{{ states('sensor.sn_3017463959_metering_power_supplied') | int(0) }}"
+          # Huisverbruik = net in - net uit + AC van de omvormer (negatief als de accu van het net laadt)
+          verbruik: >
+            {{ states('sensor.sn_3017463959_metering_power_absorbed') | int(0)
+               - states('sensor.sn_3017463959_metering_power_supplied') | int(0)
+               + states('sensor.sn_3017463959_grid_power') | int(0) }}
+          tijd: >
+            {% set s = states.sensor.sn_3017463959_battery_soc_total %}
+            {{ s.last_reported.isoformat() if s and has_value('sensor.sn_3017463959_battery_soc_total') else none }}
+
+  - sensor:
+      - name: Thuisaccu vermogen
+        unique_id: thuisaccu_portal_vermogen
+        # Positief = laden, negatief = ontladen
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        state: >
+          {{ states('sensor.sn_3017463959_battery_power_charge_total') | int(0)
+             - states('sensor.sn_3017463959_battery_power_discharge_total') | int(0) }}
+        availability: "{{ has_value('sensor.sn_3017463959_battery_power_charge_total') }}"
+      # Laadtoestand maal de nominale 6,56 kWh (twee modules); slijtage zie je hier niet in terug.
+      - name: Thuisaccu inhoud
+        unique_id: thuisaccu_portal_inhoud
+        unit_of_measurement: kWh
+        device_class: energy_storage
+        state_class: measurement
+        state: "{{ (states('sensor.sn_3017463959_battery_soc_total') | float * 6.56 / 100) | round(2) }}"
+        availability: "{{ has_value('sensor.sn_3017463959_battery_soc_total') }}"
+      - name: Thuisaccu PV-vermogen
+        unique_id: thuisaccu_portal_pv
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        state: "{{ states('sensor.sn_3017463959_pv_power') | int(0) }}"
+        availability: "{{ has_value('sensor.sn_3017463959_pv_power') }}"
+      - name: Thuisaccu laadvermogen
+        unique_id: thuisaccu_portal_laadvermogen
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        state: "{{ states('sensor.sn_3017463959_battery_power_charge_total') | int(0) }}"
+        availability: "{{ has_value('sensor.sn_3017463959_battery_power_charge_total') }}"
+      - name: Thuisaccu ontlaadvermogen
+        unique_id: thuisaccu_portal_ontlaadvermogen
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        state: "{{ states('sensor.sn_3017463959_battery_power_discharge_total') | int(0) }}"
+        availability: "{{ has_value('sensor.sn_3017463959_battery_power_discharge_total') }}"
+
+  # Label Probleem → automation "Probleem waarschuwing". Aan als de omvormer een uur niet
+  # antwoordt (integratie, wachtwoord of netwerk).
+  - binary_sensor:
+      - name: Thuisaccu koppeling probleem
+        unique_id: thuisaccu_portal_probleem
+        device_class: problem
+        icon: mdi:home-battery-outline
+        delay_on: "01:00:00"
+        state: >
+          {% set t = state_attr('sensor.thuisaccu_laadtoestand', 'tijd') %}
+          {{ not has_value('sensor.thuisaccu_laadtoestand') or t is none
+             or (now() - as_datetime(t)).total_seconds() > 1800 }}
+
+# Integraal van het vermogen, alleen nog voor de grafieken op het dashboard en PVOutput (die
+# reeksen lopen zo door). Het Energy Dashboard gebruikt de tellers van de omvormer.
+sensor:
+  - platform: integration
+    name: Thuisaccu energie geladen
+    unique_id: thuisaccu_portal_energie_geladen
+    source: sensor.thuisaccu_laadvermogen
+    method: left
+    unit_prefix: k
+    round: 3
+    max_sub_interval: { minutes: 5 }
+  - platform: integration
+    name: Thuisaccu energie ontladen
+    unique_id: thuisaccu_portal_energie_ontladen
+    source: sensor.thuisaccu_ontlaadvermogen
+    method: left
+    unit_prefix: k
+    round: 3
+    max_sub_interval: { minutes: 5 }
+  - platform: integration
+    name: Zonnepanelen energie SMA
+    unique_id: thuisaccu_portal_energie_pv
+    source: sensor.thuisaccu_pv_vermogen
+    method: left
+    unit_prefix: k
+    round: 3
+    max_sub_interval: { minutes: 5 }

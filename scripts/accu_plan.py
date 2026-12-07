@@ -235,10 +235,11 @@ def main():
     pv = pv_profiel(c, uren)
 
     h = {"Authorization": "Bearer " + sma_portal.token()}
-    r = requests.get(sma_portal.API + "widgets/energybalance", params={"componentId": sma_portal.PLANT},
-                     headers=h, timeout=30)
-    r.raise_for_status()
-    soc0 = (r.json().get("batteryStateOfCharge") or 0.5) * CAP
+    soc, _ = db_state(c, "sensor.sn_3017463959_battery_soc_total")  # lokale SMA-integratie
+    try:
+        soc0 = float(soc) / 100 * CAP
+    except (TypeError, ValueError):
+        soc0 = 0.5 * CAP
 
     acties, verloop, kosten = plan(soc0, uren, prijs, last, pv)
     basis = doorrekenen(soc0, uren, ["normaal"] * len(uren), prijs, last, pv)
