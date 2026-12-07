@@ -45,6 +45,7 @@ It is interactive: I can click a lamp or appliance on the plan to control it, an
 - The valve should only be open during a wash, so I get a warning when it has been open for more than 6 hours.
 
 **Energy**
+- Every afternoon, once the prices for the next day are known, Home Assistant plans the home battery for the next 24 hours and sets its charging windows in Sunny Portal. It charges from the grid in the cheapest hours, holds the charge when the energy is worth more later in the day, and otherwise lets the battery supply the house. At night, when the car charges, the battery never discharges, so it does not empty itself into the car.
 - My desk switches off when it has only used standby power for 30 minutes.
 
 **Watching over the devices**
@@ -60,7 +61,7 @@ It is interactive: I can click a lamp or appliance on the plan to control it, an
 - **MQTT:** a Mosquitto broker on the Raspberry Pi receives data from the Tasmota plugs.
 - **Remote access:** through a reverse proxy on the NAS, with Tailscale as an alternative.
 
-Almost everything is controlled locally and keeps working without internet. The exceptions are the Vaillant thermostat and the energy prices of Frank Energie, which come from the cloud.
+Almost everything is controlled locally and keeps working without internet. The exceptions are the Vaillant thermostat, the energy prices of Frank Energie and, until the SMA inverter can be read locally, the solar production and the home battery through Sunny Portal.
 
 ## Room presence
 Home Assistant knows in which room my phone is, so I can look it up when I have lost it somewhere in the house.
@@ -81,7 +82,7 @@ Bermuda reads the beacon itself and does not need that setting.
 - **Car:** I charge a Tesla Model 3 at home with a [Peblar](https://www.peblar.com) charger. I no longer use evcc for this: Frank Energie lets me choose between smart charging and boost charging. Smart charging also takes grid congestion into account. That sometimes moves my charging to a more expensive moment, but one that the grid in my street can handle better, and I get a small compensation for it.
 - **Per device:** smart plugs measure the big consumers: washing machine, dryer, dishwasher, oven, microwave, fridges and the boiling-water tap.
 - **Gas and water:** a Vaillant boiler heats the house. My water meter is read by the [Muino water meter sensor](https://github.com/gerritjandebruin/watermeter-esphome) with an ESP32, which picks up the optical pulse and reports my water use through ESPHome.
-- **Home battery:** a second-hand SMA hybrid inverter with a 6.5 kWh battery in the shed, since 4 December 2026. It stores my solar power for the evening and serves as backup power for the whole house.
+- **Home battery:** a second-hand SMA hybrid inverter with a 6.5 kWh battery in the shed, since 4 December 2026. It stores solar power and cheap electricity for the expensive hours (see [What my home does](#what-my-home-does)) and serves as backup power for the whole house.
 
 ## Devices
 The following table lists the devices in my home automation.
@@ -206,7 +207,7 @@ Feel free to ask about other experiences by opening an [issue](https://github.co
 Reconstructed from my Home Assistant history, this repository and my receipts, so the early years are incomplete.
 
 **2026**
-- December: SMA inverter with a home battery replaced the Growatt inverter; buttons use the new hold triggers of Home Assistant 2026.12; the attic desk buttons also control the air conditioner; the bedroom strip warns for train disruptions.
+- December: SMA inverter with a home battery replaced the Growatt inverter, with a daily charging schedule based on the next day's prices; buttons use the new hold triggers of Home Assistant 2026.12; the attic desk buttons also control the air conditioner; the bedroom strip warns for train disruptions.
 - November: cleaned up this repository and this page; moved to quarter-hour energy prices; room presence with Bluetooth (Bermuda); MoreSense CO₂ sensors moved to ESPHome.
 - October: air conditioner (Midea) installed.
 - August: Roborock robot vacuum; SONOFF presence sensor in the living room and a water valve on the washing machine.
