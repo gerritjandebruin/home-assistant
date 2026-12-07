@@ -1,0 +1,285 @@
+"""Dagelijks laadschema voor de SMA-thuisaccu op basis van de Frank-prijzen.
+
+Draait om 13:00 (automation in packages/accu_plan.yaml), als de prijzen voor morgen er zijn.
+Plant van het huidige uur tot het einde van de bekende prijzen (morgen 24:00) met dynamisch
+programmeren over de laadtoestand, en schrijft de eerste 24 uur als dagelijkse tijdvensters
+naar Sunny Portal (Tijdvenstergestuurd opladen):
+  - laden: venster op LAADVERMOGEN, laadt van het net;
+  - vasthouden: venster op 100 W, de accu ontlaadt dan niet (bv. niet in de auto);
+  - geen venster: eigen verbruik, de accu ontlaadt op de vraag van het huis.
+Omdat alle vensters "dagelijks" zijn en het schema elke dag om 13:00 wordt vervangen, geldt
+een venster na 13:00 voor vandaag en een venster vóór 13:00 voor morgen.
+
+Gebruik: accu_plan.py [--droog] [--forceer] VAN PRIJZEN  (begintijd ISO, kommalijst all-in-prijzen)
+Uitvoer: één regel JSON. Exitcode 0 = geschreven of al gedaan vandaag, 2 = prijzen voor
+morgen nog niet binnen, 1 = fout.
+"""
+import datetime as dt
+import json
+import sqlite3
+import statistics
+import sys
+from collections import defaultdict
+from zoneinfo import ZoneInfo
+
+import requests
+
+sys.path.insert(0, "/config/scripts")
+import sma_portal  # noqa: E402  (token en API-basis)
+
+TZ = ZoneInfo("Europe/Amsterdam")
+DB = "file:/config/home-assistant_v2.db?mode=ro"
+STATUS = "/config/.accu_plan.json"
+CONFIG_URL = sma_portal.API + "plants/" + sma_portal.PLANT + "/energymanagement"
+
+CAP = 6.56            # kWh, twee HS-BM-3.28-modules
+MIN_SOC = 0.05        # de omvormer ontlaadt tot ~5 %
+ETA = 0.95            # rendement per richting (laden en ontladen)
+P_MAX = 5.0           # kW laden/ontladen
+LAADVERMOGEN = 3.0    # kW netladen in een laadvenster
+HOUD = 0.1            # kW: een venster van 100 W laadt zo veel van het net
+STAP = 0.05           # kWh resolutie van de laadtoestand
+VENSTER_KOSTEN = 0.002  # € per venster-uur, zodat gelijkwaardige uren geen venster krijgen
+# Uren waarin Frank de Tesla laadt: dan nooit ontladen, anders loopt de accu leeg in de auto.
+# Het huisverbruik komt die uren van het net, tegen de nachtprijs.
+AUTO_UREN = set(range(22, 24)) | set(range(0, 6))
+DAGEN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def db_state(c, entity):
+    row = c.execute("""select s.state, a.shared_attrs from states s
+        join states_meta m on m.metadata_id = s.metadata_id
+        left join state_attributes a on a.attributes_id = s.attributes_id
+        where m.entity_id = ? order by s.last_updated_ts desc limit 1""", (entity,)).fetchone()
+    if not row:
+        return None, {}
+    return row[0], json.loads(row[1]) if row[1] else {}
+
+
+def uurprijzen(van, csv):
+    """All-in-prijs per uur (gemiddelde van de kwartieren), sleutel = begin van het uur, lokaal.
+
+    De automation geeft het prices-attribuut van de Frank-sensor mee als begintijd plus een
+    kommalijst; de recorder bewaart dat attribuut niet."""
+    t = dt.datetime.fromisoformat(van).astimezone(TZ)
+    waarden = [float(x) for x in csv.split(",") if x]
+    stap_min = 15 if len(waarden) > 60 else 60
+    per_uur = defaultdict(list)
+    for i, w in enumerate(waarden):
+        u = t + dt.timedelta(minutes=stap_min * i)
+        per_uur[u.replace(minute=0)].append(w)
+    return {u: sum(v) / len(v) for u, v in per_uur.items()}
+
+
+def verbruiksprofiel(c, nu):
+    """Gemiddeld huisverbruik (kW) per uur van de dag over 14 dagen, zonder auto en accu."""
+    ids = {}
+    for e in ["sensor.meterkast_energiemeter_vermogen", "sensor.peblar_ev_charger_vermogen",
+              "sensor.thuisaccu_vermogen", "sensor.thuisaccu_pv_vermogen"]:
+        r = c.execute("select id from statistics_meta where statistic_id = ?", (e,)).fetchone()
+        ids[e] = r[0] if r else None
+    van = (nu - dt.timedelta(days=14)).timestamp()
+    reeks = {}
+    for e, i in ids.items():
+        reeks[e] = dict(c.execute("select start_ts, mean from statistics where metadata_id = ? and start_ts >= ?",
+                                  (i, van)).fetchall()) if i else {}
+    per_uur = defaultdict(list)
+    for t, net in reeks["sensor.meterkast_energiemeter_vermogen"].items():
+        if net is None:
+            continue
+        last = net - (reeks["sensor.peblar_ev_charger_vermogen"].get(t) or 0) \
+            - (reeks["sensor.thuisaccu_vermogen"].get(t) or 0) \
+            + (reeks["sensor.thuisaccu_pv_vermogen"].get(t) or 0)
+        per_uur[dt.datetime.fromtimestamp(t, TZ).hour].append(last / 1000)
+    return {h: max(0.15, statistics.fmean(v)) if v else 0.4 for h, v in
+            ((h, per_uur.get(h, [])) for h in range(24))}
+
+
+def pv_profiel(c, uren):
+    """Verwachte PV (kWh) per uur uit Forecast.Solar-dagtotalen, verdeeld als sinus 08:30-16:30."""
+    vandaag, _ = db_state(c, "sensor.energy_production_today_remaining")
+    morgen, _ = db_state(c, "sensor.energy_production_tomorrow")
+    totalen = {}
+    for dag, waarde in ((uren[0].date(), vandaag), (uren[0].date() + dt.timedelta(days=1), morgen)):
+        try:
+            totalen[dag] = float(waarde)
+        except (TypeError, ValueError):
+            totalen[dag] = 0.0
+    import math
+    vorm = {h: max(0.0, math.sin(math.pi * (h + 0.5 - 8.5) / 8)) for h in range(24)}
+    out = {}
+    for t in uren:
+        dagvorm = [vorm[h] for h in range(24) if t.date() != uren[0].date() or h >= uren[0].hour]
+        som = sum(dagvorm) or 1
+        out[t] = totalen.get(t.date(), 0.0) * vorm[t.hour] / som
+    return out
+
+
+def terugleverwaarde(t, prijs):
+    if t.year < 2027:  # saldering: teruglevering is de all-in-prijs waard, min de terugleverkosten
+        return prijs - 0.035
+    # na de saldering: ongeveer de marktprijs (all-in zonder btw, energiebelasting en opslag)
+    return max(0.0, prijs / 1.21 - 0.1108 - 0.0182) - 0.035
+
+
+def stap(soc, actie, last, pv):
+    """Eén uur simuleren. Geeft (nieuwe soc, netafname kWh, teruglevering kWh)."""
+    net = last - pv
+    vloer = CAP * MIN_SOC
+    afname = terug = 0.0
+    if net >= 0:
+        if actie == "normaal":
+            d = min(net, max(0.0, soc - vloer) * ETA, P_MAX)
+            soc -= d / ETA
+            afname = net - d
+        else:
+            afname = net
+    else:
+        c = min(-net, (CAP - soc) / ETA, P_MAX)
+        soc += c * ETA
+        terug = -net - c
+    if actie in ("laden", "houden"):
+        p = LAADVERMOGEN if actie == "laden" else HOUD
+        c = min(p, max(0.0, (CAP - soc) / ETA))
+        soc += c * ETA
+        afname += c
+    return min(CAP, soc), afname, terug
+
+
+def plan(soc0, uren, prijs, last, pv):
+    n = len(uren)
+    niveaus = int(round(CAP / STAP)) + 1
+    idx = lambda s: min(niveaus - 1, max(0, int(round(s / STAP))))
+    eindwaarde = statistics.median(prijs[t] for t in uren) * ETA * 0.8
+    kosten = [s * STAP * eindwaarde * -1 for s in range(niveaus)]  # waarde van wat overblijft
+    keuze = [[None] * niveaus for _ in range(n)]
+    for k in range(n - 1, -1, -1):
+        t = uren[k]
+        nieuw = [0.0] * niveaus
+        for s in range(niveaus):
+            beste = None
+            for actie in (("houden", "laden") if t.hour in AUTO_UREN else ("normaal", "houden", "laden")):
+                s2, af, terug = stap(s * STAP, actie, last[t.hour], pv[t])
+                c = af * prijs[t] - terug * terugleverwaarde(t, prijs[t]) + kosten[idx(s2)]
+                if actie != "normaal":
+                    c += VENSTER_KOSTEN
+                if beste is None or c < beste[0] - 1e-9:
+                    beste = (c, actie)
+            nieuw[s], keuze[k][s] = beste
+        kosten = nieuw
+    # vooruit lopen
+    s, acties, verloop = soc0, [], []
+    for k, t in enumerate(uren):
+        a = keuze[k][idx(s)]
+        acties.append(a)
+        s, _, _ = stap(s, a, last[t.hour], pv[t])
+        verloop.append(round(s / CAP * 100))
+    return acties, verloop, kosten[idx(soc0)]
+
+
+def doorrekenen(soc0, uren, acties, prijs, last, pv):
+    """Energiekosten van een reeks acties, min de waarde van wat er aan het eind in de accu zit."""
+    s, totaal = soc0, 0.0
+    for t, a in zip(uren, acties):
+        s, af, terug = stap(s, a, last[t.hour], pv[t])
+        totaal += af * prijs[t] - terug * terugleverwaarde(t, prijs[t])
+    return totaal - s * statistics.median(prijs[t] for t in uren) * ETA * 0.8
+
+
+def vensters(uren, acties):
+    """Aaneengesloten uren met dezelfde actie (behalve normaal) als dagelijkse vensters."""
+    out = []
+    for t, a in zip(uren, acties):
+        if a == "normaal":
+            continue
+        eind = t + dt.timedelta(hours=1)
+        if out and out[-1]["actie"] == a and out[-1]["eind"] == t:
+            out[-1]["eind"] = eind
+        else:
+            out.append({"actie": a, "begin": t, "eind": eind})
+    return [{
+        "isNominalChargingPower": False,
+        "chargingPower": int(LAADVERMOGEN * 1000) if v["actie"] == "laden" else int(HOUD * 1000),
+        "timestampStartLocal": v["begin"].strftime("%H:%M"),
+        "timestampEndLocal": v["eind"].strftime("%H:%M"),
+        "validDays": DAGEN,
+    } for v in out]
+
+
+def main():
+    droog = "--droog" in sys.argv
+    forceer = "--forceer" in sys.argv
+    nu = dt.datetime.now(TZ)
+    try:
+        with open(STATUS) as f:
+            vorige = json.load(f)
+        if not (droog or forceer) and vorige.get("datum") == nu.date().isoformat() and vorige.get("geschreven"):
+            print(json.dumps({"status": "al gepland", "vensters": vorige.get("vensters")}))
+            return 0
+    except (OSError, ValueError):
+        pass
+
+    args = [x for x in sys.argv[1:] if not x.startswith("--")]
+    if len(args) != 2:
+        print(json.dumps({"status": "fout", "fout": "gebruik: accu_plan.py [--droog] [--forceer] VAN PRIJZEN"}))
+        return 1
+    c = sqlite3.connect(DB, uri=True)
+    prijs = uurprijzen(*args)
+    start = nu.replace(minute=0, second=0, microsecond=0)
+    morgen = (start + dt.timedelta(days=1)).date()
+    if not droog and not any(t.date() == morgen and t.hour == 23 for t in prijs):
+        print(json.dumps({"status": "prijzen morgen nog niet binnen"}))
+        return 2
+    uren = sorted(t for t in prijs if t >= start)
+    last = verbruiksprofiel(c, nu)
+    pv = pv_profiel(c, uren)
+
+    h = {"Authorization": "Bearer " + sma_portal.token()}
+    r = requests.get(sma_portal.API + "widgets/energybalance", params={"componentId": sma_portal.PLANT},
+                     headers=h, timeout=30)
+    r.raise_for_status()
+    soc0 = (r.json().get("batteryStateOfCharge") or 0.5) * CAP
+
+    acties, verloop, kosten = plan(soc0, uren, prijs, last, pv)
+    basis = doorrekenen(soc0, uren, ["normaal"] * len(uren), prijs, last, pv)
+    kosten = doorrekenen(soc0, uren, acties, prijs, last, pv)
+    # alleen de komende 24 uur in vensters; daarna plant de volgende run opnieuw
+    n24 = min(24, len(uren))
+    tf = vensters(uren[:n24], acties[:n24])
+
+    uit = {
+        "status": "droog" if droog else "geschreven",
+        "datum": nu.date().isoformat(),
+        "soc_start": round(soc0 / CAP * 100),
+        "vensters": [f'{v["timestampStartLocal"]}-{v["timestampEndLocal"]} {v["chargingPower"]} W' for v in tf],
+        "verwachte_besparing": round(basis - kosten, 2),
+        "plan": " ".join(f'{t:%H}{a[0]}{s}' for t, a, s in zip(uren, acties, verloop)),
+    }
+    if droog:
+        uit["prijzen"] = " ".join(f'{t:%H}:{prijs[t]:.2f}' for t in uren)
+        uit["verbruik"] = {k: round(v, 2) for k, v in last.items()}
+        print(json.dumps(uit))
+        return 0
+
+    r = requests.get(CONFIG_URL, headers=h, timeout=30)
+    r.raise_for_status()
+    huidig = r.json()["batteryManagementConfiguration"]
+    body = {
+        "priorityBasedBatteryCharging": huidig["priorityBasedBatteryCharging"],
+        "timeframeBasedBatteryCharging": {"isActive": True, "timeframes": tf},
+    }
+    r = requests.put(CONFIG_URL + "/batteryConfig", json=body, headers=h, timeout=30)
+    r.raise_for_status()
+    uit["geschreven"] = True
+    with open(STATUS, "w") as f:
+        json.dump(uit, f)
+    print(json.dumps(uit))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as ex:
+        print(json.dumps({"status": "fout", "fout": f"{type(ex).__name__}: {ex}"[:300]}))
+        sys.exit(1)

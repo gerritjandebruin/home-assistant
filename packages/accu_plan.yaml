@@ -1,0 +1,62 @@
+# Dagelijks laadschema voor de thuisaccu: scripts/accu_plan.py plant op de Frank-prijzen van
+# vandaag en morgen en zet de tijdvensters in Sunny Portal. Draait vanaf 13:00 elk kwartier tot
+# het gelukt is (de prijzen voor morgen komen rond 13:00-14:00); het script doet niets meer als
+# het die dag al geschreven heeft. Mislukt het, dan blijven de vensters van gisteren staan.
+shell_command:
+  accu_plan: >-
+    python3 /config/scripts/accu_plan.py
+    {{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices')[0]['from'] | string | replace(' ', 'T') }}
+    {{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') | map(attribute='price') | join(',') }}
+
+command_line:
+  - sensor:
+      name: Accuplan
+      unique_id: accu_plan_status
+      command: cat /config/.accu_plan.json
+      scan_interval: 600
+      value_template: "{{ value_json.datum }}"
+      json_attributes: [vensters, verwachte_besparing, soc_start, plan]
+      icon: mdi:calendar-clock
+
+template:
+  # Label Probleem → automation "Probleem waarschuwing". Aan als er na 17:00 nog geen
+  # schema voor vandaag is.
+  - binary_sensor:
+      - name: Accuplan probleem
+        unique_id: accu_plan_probleem
+        device_class: problem
+        icon: mdi:calendar-alert
+        state: >
+          {{ states('sensor.accuplan') != now().date() | string and now().hour >= 17 }}
+
+automation:
+  - id: accu_plan_dagelijks
+    alias: Thuisaccu - laadschema plannen
+    description: Zet dagelijks na 13:00 de tijdvensters van de thuisaccu op de prijzen van morgen. Zie packages/accu_plan.yaml.
+    mode: single
+    triggers:
+      - trigger: time_pattern
+        minutes: /15
+    conditions:
+      - condition: time
+        after: "13:00:00"
+        before: "17:00:00"
+      - condition: template
+        value_template: "{{ states('sensor.accuplan') != now().date() | string }}"
+      - condition: template
+        value_template: "{{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') | count > 0 }}"
+    actions:
+      - action: shell_command.accu_plan
+        response_variable: uitvoer
+      - if:
+          - condition: template
+            value_template: "{{ uitvoer.returncode == 0 }}"
+        then:
+          - action: homeassistant.update_entity
+            target:
+              entity_id: sensor.accuplan
+          - action: logbook.log
+            data:
+              name: Thuisaccu
+              message: "Laadschema gezet: {{ (uitvoer.stdout | from_json).vensters | join(', ') }}"
+              entity_id: sensor.accuplan
