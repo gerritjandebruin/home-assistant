@@ -53,3 +53,5 @@ image/
 # Add-on-data (alexbelgium-add-ons, o.a. changedetection.io)
 addons_config/
 addons_autoscripts/
+.stroomprijs.json
+.stroomprijs_frank.json
