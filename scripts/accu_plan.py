@@ -5,7 +5,7 @@ Plant van het huidige uur tot het einde van de bekende prijzen (morgen 24:00) me
 programmeren over de laadtoestand, en schrijft de eerste 24 uur als dagelijkse tijdvensters
 naar Sunny Portal (Tijdvenstergestuurd opladen):
   - laden: venster op LAADVERMOGEN, laadt van het net;
-  - vasthouden: venster op 100 W, de accu ontlaadt dan niet (bv. niet in de auto);
+  - vasthouden: venster op 0 W, de accu laadt noch ontlaadt (bv. niet in de auto);
   - geen venster: eigen verbruik, de accu ontlaadt op de vraag van het huis.
 Omdat alle vensters "dagelijks" zijn en het schema elke dag om 13:00 wordt vervangen, geldt
 een venster na 13:00 voor vandaag en een venster vóór 13:00 voor morgen.
@@ -37,7 +37,7 @@ MIN_SOC = 0.05        # de omvormer ontlaadt tot ~5 %
 ETA = 0.95            # rendement per richting (laden en ontladen)
 P_MAX = 5.0           # kW laden/ontladen
 LAADVERMOGEN = 3.0    # kW netladen in een laadvenster
-HOUD = 0.1            # kW: een venster van 100 W laadt zo veel van het net
+HOUD = 0.0            # kW: een venster van 0 W houdt de accu vast zonder te laden (getest 8-12-2026)
 STAP = 0.05           # kWh resolutie van de laadtoestand
 VENSTER_KOSTEN = 0.002  # € per venster-uur, zodat gelijkwaardige uren geen venster krijgen
 # Uren waarin Frank de Tesla laadt: dan nooit ontladen, anders loopt de accu leeg in de auto.
