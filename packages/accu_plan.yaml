@@ -28,16 +28,8 @@ command_line:
       json_attributes: [vensters, verwachte_besparing, soc_start, plan]
       icon: mdi:calendar-clock
 
-template:
-  # Label Probleem → automation "Probleem waarschuwing". Aan als er na 17:00 nog geen
-  # schema voor vandaag is.
-  - binary_sensor:
-      - name: Accuplan probleem
-        unique_id: accu_plan_probleem
-        device_class: problem
-        icon: mdi:calendar-alert
-        state: >
-          {{ states('sensor.accuplan') != now().date() | string and now().hour >= 17 }}
+# binary_sensor.accuplan_probleem (aan als er na 17:00 nog geen schema voor vandaag is) is een
+# template-helper in de UI, gekoppeld aan het apparaat Accu; label Probleem.
 
 automation:
   - id: accu_plan_dagelijks

@@ -80,18 +80,8 @@ template:
         state: "{{ states('sensor.sma_battery_power_discharge_total') | int(0) }}"
         availability: "{{ has_value('sensor.sma_battery_power_discharge_total') }}"
 
-  # Label Probleem → automation "Probleem waarschuwing". Aan als de omvormer een uur niet
-  # antwoordt (integratie, wachtwoord of netwerk).
-  - binary_sensor:
-      - name: Thuisaccu koppeling probleem
-        unique_id: thuisaccu_portal_probleem
-        device_class: problem
-        icon: mdi:home-battery-outline
-        delay_on: "01:00:00"
-        state: >
-          {% set t = state_attr('sensor.thuisaccu_laadtoestand', 'tijd') %}
-          {{ not has_value('sensor.thuisaccu_laadtoestand') or t is none
-             or (now() - as_datetime(t)).total_seconds() > 1800 }}
+# binary_sensor.thuisaccu_koppeling_probleem ("Accu koppeling probleem") is een template-helper in
+# de UI, gekoppeld aan het apparaat Accu; YAML-templates kunnen niet aan een apparaat hangen.
 
 # Integraal van het vermogen, alleen nog voor de grafieken op het dashboard en PVOutput (die
 # reeksen lopen zo door). Het Energy Dashboard gebruikt de tellers van de omvormer.
