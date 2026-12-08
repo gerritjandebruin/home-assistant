@@ -2,9 +2,19 @@
 # vandaag en morgen en zet de tijdvensters in Sunny Portal. Draait vanaf 13:00 elk kwartier tot
 # het gelukt is (de prijzen voor morgen komen rond 13:00-14:00); het script doet niets meer als
 # het die dag al geschreven heeft. Mislukt het, dan blijven de vensters van gisteren staan.
+# Het plan laadt en ontlaadt pas bij 15 ct verschil (DREMPEL in het script); tot "vasthouden tot"
+# houdt het de accu hoe dan ook vast, bv. voor noodstroom.
+input_datetime:
+  thuisaccu_vasthouden_tot:
+    name: Thuisaccu vasthouden tot
+    has_date: true
+    has_time: true
+    icon: mdi:battery-lock
+
 shell_command:
   accu_plan: >-
     python3 /config/scripts/accu_plan.py
+    --vast-tot={{ states('input_datetime.thuisaccu_vasthouden_tot') | replace(' ', 'T') }}
     {{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices')[0]['from'] | string | replace(' ', 'T') }}
     {{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') | map(attribute='price') | join(',') }}
 

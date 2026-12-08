@@ -9,8 +9,10 @@ naar Sunny Portal (Tijdvenstergestuurd opladen):
   - geen venster: eigen verbruik, de accu ontlaadt op de vraag van het huis.
 Omdat alle vensters "dagelijks" zijn en het schema elke dag om 13:00 wordt vervangen, geldt
 een venster na 13:00 voor vandaag en een venster vóór 13:00 voor morgen.
+Laden en ontladen pas bij minstens DREMPEL prijsverschil; anders houdt het plan de accu vast.
+Met --vast-tot houdt het plan de accu tot dat moment hoe dan ook vast (helper in HA).
 
-Gebruik: accu_plan.py [--droog] [--forceer] VAN PRIJZEN  (begintijd ISO, kommalijst all-in-prijzen)
+Gebruik: accu_plan.py [--droog] [--forceer] [--vast-tot=ISO] VAN PRIJZEN  (begintijd ISO, kommalijst all-in-prijzen)
 Uitvoer: één regel JSON. Exitcode 0 = geschreven of al gedaan vandaag, 2 = prijzen voor
 morgen nog niet binnen, 1 = fout.
 """
@@ -40,6 +42,10 @@ LAADVERMOGEN = 3.0    # kW netladen in een laadvenster
 HOUD = 0.0            # kW: een venster van 0 W houdt de accu vast zonder te laden (getest 8-12-2026)
 STAP = 0.05           # kWh resolutie van de laadtoestand
 VENSTER_KOSTEN = 0.002  # € per venster-uur, zodat gelijkwaardige uren geen venster krijgen
+# € per kWh: minimaal verschil tussen de ontlaadprijs en de goedkoopste laadprijs in het plan, incl.
+# rendementsverlies (keuze 8-12-2026, rendement plus slijtage plus marge). Werkt als boete per
+# ontladen kWh; de waarde van een kWh in de accu aan het eind is wat bijladen kost.
+DREMPEL = 0.15
 # Uren waarin Frank de Tesla laadt: dan nooit ontladen, anders loopt de accu leeg in de auto.
 # Het huisverbruik komt die uren van het net, tegen de nachtprijs.
 AUTO_UREN = set(range(22, 24)) | set(range(0, 6))
@@ -122,11 +128,16 @@ def terugleverwaarde(t, prijs):
     return max(0.0, prijs / 1.21 - 0.1108 - 0.0182) - 0.035
 
 
+def eindwaarde(prijs, uren):
+    """Waarde van een kWh in de accu aan het eind van het plan: wat bijladen op het goedkoopste uur kost."""
+    return min(prijs[t] for t in uren) / ETA
+
+
 def stap(soc, actie, last, pv):
-    """Eén uur simuleren. Geeft (nieuwe soc, netafname kWh, teruglevering kWh)."""
+    """Eén uur simuleren. Geeft (nieuwe soc, netafname kWh, teruglevering kWh, ontladen kWh)."""
     net = last - pv
     vloer = CAP * MIN_SOC
-    afname = terug = 0.0
+    afname = terug = d = 0.0
     if net >= 0:
         if actie == "normaal":
             d = min(net, max(0.0, soc - vloer) * ETA, P_MAX)
@@ -143,24 +154,32 @@ def stap(soc, actie, last, pv):
         c = min(p, max(0.0, (CAP - soc) / ETA))
         soc += c * ETA
         afname += c
-    return min(CAP, soc), afname, terug
+    return min(CAP, soc), afname, terug, d
 
 
-def plan(soc0, uren, prijs, last, pv):
+def plan(soc0, uren, prijs, last, pv, vast_tot=None):
     n = len(uren)
     niveaus = int(round(CAP / STAP)) + 1
     idx = lambda s: min(niveaus - 1, max(0, int(round(s / STAP))))
-    eindwaarde = statistics.median(prijs[t] for t in uren) * ETA * 0.8
-    kosten = [s * STAP * eindwaarde * -1 for s in range(niveaus)]  # waarde van wat overblijft
+    p_min = min(prijs[t] for t in uren)
+    # boete per ontladen kWh, zodat ontladen pas loont bij DREMPEL boven de goedkoopste laadprijs
+    straf = max(0.0, DREMPEL - p_min * (1 / ETA ** 2 - 1))
+    kosten = [s * STAP * eindwaarde(prijs, uren) * -1 for s in range(niveaus)]  # waarde van wat overblijft
     keuze = [[None] * niveaus for _ in range(n)]
     for k in range(n - 1, -1, -1):
         t = uren[k]
         nieuw = [0.0] * niveaus
+        if vast_tot and t < vast_tot:
+            mogelijk = ("houden",)
+        elif t.hour in AUTO_UREN:
+            mogelijk = ("houden", "laden")
+        else:
+            mogelijk = ("normaal", "houden", "laden")
         for s in range(niveaus):
             beste = None
-            for actie in (("houden", "laden") if t.hour in AUTO_UREN else ("normaal", "houden", "laden")):
-                s2, af, terug = stap(s * STAP, actie, last[t.hour], pv[t])
-                c = af * prijs[t] - terug * terugleverwaarde(t, prijs[t]) + kosten[idx(s2)]
+            for actie in mogelijk:
+                s2, af, terug, d = stap(s * STAP, actie, last[t.hour], pv[t])
+                c = af * prijs[t] - terug * terugleverwaarde(t, prijs[t]) + d * straf + kosten[idx(s2)]
                 if actie != "normaal":
                     c += VENSTER_KOSTEN
                 if beste is None or c < beste[0] - 1e-9:
@@ -172,7 +191,7 @@ def plan(soc0, uren, prijs, last, pv):
     for k, t in enumerate(uren):
         a = keuze[k][idx(s)]
         acties.append(a)
-        s, _, _ = stap(s, a, last[t.hour], pv[t])
+        s, _, _, _ = stap(s, a, last[t.hour], pv[t])
         verloop.append(round(s / CAP * 100))
     return acties, verloop, kosten[idx(soc0)]
 
@@ -181,9 +200,9 @@ def doorrekenen(soc0, uren, acties, prijs, last, pv):
     """Energiekosten van een reeks acties, min de waarde van wat er aan het eind in de accu zit."""
     s, totaal = soc0, 0.0
     for t, a in zip(uren, acties):
-        s, af, terug = stap(s, a, last[t.hour], pv[t])
+        s, af, terug, _ = stap(s, a, last[t.hour], pv[t])
         totaal += af * prijs[t] - terug * terugleverwaarde(t, prijs[t])
-    return totaal - s * statistics.median(prijs[t] for t in uren) * ETA * 0.8
+    return totaal - s * eindwaarde(prijs, uren)
 
 
 def vensters(uren, acties):
@@ -197,13 +216,21 @@ def vensters(uren, acties):
             out[-1]["eind"] = eind
         else:
             out.append({"actie": a, "begin": t, "eind": eind})
+    # een venster van 24 uur heeft gelijke begin- en eindtijd; dat splitsen we in twee helften
+    gesplitst = []
+    for v in out:
+        if v["eind"] - v["begin"] >= dt.timedelta(hours=24):
+            midden = v["begin"] + dt.timedelta(hours=12)
+            gesplitst += [{**v, "eind": midden}, {**v, "begin": midden}]
+        else:
+            gesplitst.append(v)
     return [{
         "isNominalChargingPower": False,
         "chargingPower": int(LAADVERMOGEN * 1000) if v["actie"] == "laden" else int(HOUD * 1000),
         "timestampStartLocal": v["begin"].strftime("%H:%M"),
         "timestampEndLocal": v["eind"].strftime("%H:%M"),
         "validDays": DAGEN,
-    } for v in out]
+    } for v in gesplitst]
 
 
 def main():
@@ -221,8 +248,15 @@ def main():
 
     args = [x for x in sys.argv[1:] if not x.startswith("--")]
     if len(args) != 2:
-        print(json.dumps({"status": "fout", "fout": "gebruik: accu_plan.py [--droog] [--forceer] VAN PRIJZEN"}))
+        print(json.dumps({"status": "fout", "fout": "gebruik: accu_plan.py [--droog] [--forceer] [--vast-tot=ISO] VAN PRIJZEN"}))
         return 1
+    vast_tot = None
+    for x in sys.argv[1:]:
+        if x.startswith("--vast-tot="):
+            try:  # helper input_datetime; "unknown" of leeg = geen vasthouden
+                vast_tot = dt.datetime.fromisoformat(x.split("=", 1)[1]).replace(tzinfo=TZ)
+            except ValueError:
+                pass
     c = sqlite3.connect(DB, uri=True)
     prijs = uurprijzen(*args)
     start = nu.replace(minute=0, second=0, microsecond=0)
@@ -241,7 +275,7 @@ def main():
     except (TypeError, ValueError):
         soc0 = 0.5 * CAP
 
-    acties, verloop, kosten = plan(soc0, uren, prijs, last, pv)
+    acties, verloop, kosten = plan(soc0, uren, prijs, last, pv, vast_tot)
     basis = doorrekenen(soc0, uren, ["normaal"] * len(uren), prijs, last, pv)
     kosten = doorrekenen(soc0, uren, acties, prijs, last, pv)
     # alleen de komende 24 uur in vensters; daarna plant de volgende run opnieuw
