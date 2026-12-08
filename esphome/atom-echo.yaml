@@ -1,0 +1,53 @@
+# M5Stack Atom Echo (ESP32-PICO-D4) as a Bluetooth proxy, temporarily: used to measure where the
+# Tesla is best received. Later possibly the ESP32 for esphome-tesla-ble (that one does not run alongside the proxy).
+substitutions:
+  name: atom-echo
+  friendly_name: Atom Echo
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: m5stack-atom
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+
+safe_mode:
+
+wifi:
+  networks:
+    - ssid: !secret wifi_ssid_iot2
+      password: !secret wifi_password_iot2
+    - ssid: !secret wifi_ssid_iot
+      password: !secret wifi_password_iot
+    - ssid: !secret wifi_ssid_main
+      password: !secret wifi_password_main
+    - ssid: !secret wifi_ssid_main2
+      password: !secret wifi_password_main2
+  ap:
+    ssid: "${friendly_name}"
+    password: !secret ota_password
+
+captive_portal:
+
+esp32_ble_tracker:
+  scan_parameters:
+    active: true
+
+bluetooth_proxy:
+  active: true
+
+sensor:
+  - platform: wifi_signal
+    name: Wifi-signaal
+    update_interval: 60s
