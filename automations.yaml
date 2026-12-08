@@ -2816,6 +2816,7 @@
   triggers:
   - trigger: state
     entity_id: sun.sun
+    to:
   - trigger: homeassistant
     event: start
   - trigger: state
