@@ -269,7 +269,7 @@ def main():
     pv = pv_profiel(c, uren)
 
     h = {"Authorization": "Bearer " + sma_portal.token()}
-    soc, _ = db_state(c, "sensor.sn_3017463959_battery_soc_total")  # lokale SMA-integratie
+    soc, _ = db_state(c, "sensor.sma_battery_soc_total")  # lokale SMA-integratie
     try:
         soc0 = float(soc) / 100 * CAP
     except (TypeError, ValueError):

@@ -10,7 +10,7 @@ rest_command:
       X-Pvoutput-SystemId: !secret pvoutput_system_id
     content_type: application/x-www-form-urlencoded
     payload: >-
-      d={{ now().strftime('%Y%m%d') }}&t={{ now().strftime('%H:%M') }}&c1=2&v1={{ (states('sensor.sn_3017463959_pv_gen_meter') | float * 1000) | round(0) | int }}&v2={{ states('sensor.thuisaccu_pv_vermogen') | float(0) | round(0) | int }}{% set v = state_attr('sensor.thuisaccu_laadtoestand', 'verbruik') %}{% if v is number %}&v4={{ v | round(0) | int }}{% endif %}
+      d={{ now().strftime('%Y%m%d') }}&t={{ now().strftime('%H:%M') }}&c1=2&v1={{ (states('sensor.sma_pv_gen_meter') | float * 1000) | round(0) | int }}&v2={{ states('sensor.thuisaccu_pv_vermogen') | float(0) | round(0) | int }}{% set v = state_attr('sensor.thuisaccu_laadtoestand', 'verbruik') %}{% if v is number %}&v4={{ v | round(0) | int }}{% endif %}
 
 automation:
   - id: pvoutput_status_upload
@@ -22,6 +22,6 @@ automation:
         minutes: /5
     conditions:
       - condition: template
-        value_template: "{{ has_value('sensor.sn_3017463959_pv_gen_meter') and has_value('sensor.thuisaccu_pv_vermogen') }}"
+        value_template: "{{ has_value('sensor.sma_pv_gen_meter') and has_value('sensor.thuisaccu_pv_vermogen') }}"
     actions:
       - action: rest_command.pvoutput_status
