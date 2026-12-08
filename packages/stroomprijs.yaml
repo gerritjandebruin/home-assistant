@@ -1,0 +1,31 @@
+# Schatting van de stroomprijs voor de dagen na de bekende Frank-prijzen, uit de NED-voorspelling
+# van zon en wind (zelfde model als de skill stroomprijs in de kennisbank). Elk uur opnieuw, zodat
+# uren met een echte Frank-prijs vanzelf uit de schatting vallen. Sleutel: ned_api_key in secrets.yaml.
+shell_command:
+  stroomprijs_schatting: python3 /config/scripts/stroomprijs.py
+
+command_line:
+  - sensor:
+      name: Stroomprijs schatting
+      unique_id: stroomprijs_schatting
+      command: cat /config/.stroomprijs.json
+      scan_interval: 600
+      value_template: "{{ value_json.berekend }}"
+      json_attributes: [tot, fout_per_uur, eur_per_gw, schatting]
+      icon: mdi:chart-bell-curve-cumulative
+
+automation:
+  - id: stroomprijs_schatting
+    alias: Stroomprijs - schatting bijwerken
+    description: Rekent elk uur de prijsschatting uit de NED-voorspelling opnieuw. Zie packages/stroomprijs.yaml.
+    mode: single
+    triggers:
+      - trigger: time_pattern
+        minutes: 10
+      - trigger: homeassistant
+        event: start
+    actions:
+      - action: shell_command.stroomprijs_schatting
+      - action: homeassistant.update_entity
+        target:
+          entity_id: sensor.stroomprijs_schatting
