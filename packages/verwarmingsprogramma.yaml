@@ -1,0 +1,31 @@
+# Het tijdprogramma van de cv (Vaillant) voor de komende 7 dagen, als attribuut voor een compacte
+# tabel op Overview. De kalender zelf (calendar.thuis_zone_zone_1_circuit_0) is te breedsprakig.
+template:
+  - triggers:
+      - trigger: time_pattern
+        minutes: /30
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+    actions:
+      - action: calendar.get_events
+        target:
+          entity_id: calendar.thuis_zone_zone_1_circuit_0
+        data:
+          duration:
+            days: 7
+        response_variable: prog
+    sensor:
+      - name: Verwarmingsprogramma
+        unique_id: verwarmingsprogramma
+        icon: mdi:calendar-clock
+        state: "{{ prog['calendar.thuis_zone_zone_1_circuit_0'].events | count }}"
+        attributes:
+          blokken: >
+            {% set ns = namespace(uit=[]) %}
+            {% for e in prog['calendar.thuis_zone_zone_1_circuit_0'].events %}
+              {% set ns.uit = ns.uit + [{'start': e.start, 'eind': e.end,
+                 'temp': (e.summary | regex_findall_index('([0-9]+(?:\.[0-9]+)?)°C') | float(0))}] %}
+            {% endfor %}
+            {{ ns.uit }}
