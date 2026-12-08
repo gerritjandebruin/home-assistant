@@ -2809,3 +2809,31 @@
           entity_id: scene.ns_slaapkamer_strip
   mode: queued
   max: 10
+- id: fietsenstalling_kerstverlichting
+  alias: Fietsenstalling kerstverlichting
+  description: Kerstverlichting aan zolang de zon onder is, uit als het licht is.
+    Bij een herstart van HA of het terugkomen van de stekker zet hij de juiste stand.
+  triggers:
+  - trigger: state
+    entity_id: sun.sun
+  - trigger: homeassistant
+    event: start
+  - trigger: state
+    entity_id: switch.fietsenstalling_kerstverlichting
+    from: unavailable
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: state
+        entity_id: sun.sun
+        state: below_horizon
+      sequence:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.fietsenstalling_kerstverlichting
+    default:
+    - action: switch.turn_off
+      target:
+        entity_id: switch.fietsenstalling_kerstverlichting
+  mode: restart
