@@ -1,0 +1,15 @@
+# Vaatwasser actief op basis van het vermogen van de Tasmota-stekker. In rust 0-2 W; tijdens het
+# drogen ~3 W tot anderhalf uur lang, dus de grens ligt op 2,5 W en niet hoger. Binnen een programma
+# zakt hij hooguit 2 minuten onder de grens; bij openen of instellen piekt hij soms een minuut erboven.
+template:
+  - binary_sensor:
+      - name: Vaatwasser
+        unique_id: vaatwasser_actief
+        device_class: running
+        state: "{{ states('sensor.vaatwasser_vermogen') | float(0) > 2.5 }}"
+        availability: "{{ has_value('sensor.vaatwasser_vermogen') }}"
+        delay_on:
+          minutes: 3
+        delay_off:
+          minutes: 5
+        icon: "{{ 'mdi:dishwasher' if this.state == 'on' else 'mdi:dishwasher-off' }}"
