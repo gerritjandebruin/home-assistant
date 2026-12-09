@@ -18,7 +18,6 @@ homeassistant:
       trusted_networks:
         - 192.168.1.0/24
         - 127.0.0.1
-        - 95.99.85.207
   customize:
     sensor.vacuum_cleaning_area:
       unit_of_measurement: "m³"
