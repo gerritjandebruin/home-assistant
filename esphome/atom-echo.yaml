@@ -1,28 +1,26 @@
-# M5Stack Atom Echo (ESP32-PICO-D4) as a Bluetooth proxy, temporarily: used to measure where the
-# Tesla is best received. Later possibly the ESP32 for esphome-tesla-ble (that one does not run alongside the proxy).
+# M5Stack Atom Echo (ESP32-PICO-D4) met esphome-tesla-ble: leest de Tesla via BLE (laadstand,
+# laden). Vervangt de Bluetooth-proxy, want die gaat niet samen met tesla-ble. De sleutel heeft de
+# rol CHARGING_MANAGER: laden en laadstand, niet ontgrendelen.
 substitutions:
   name: atom-echo
-  friendly_name: Atom Echo
+  friendly_name: Tesla
+  tesla_ble_ref: v2026.10.6
+  ble_mac_address: !secret tesla_ble_mac_address
+  tesla_vin: !secret tesla_vin
+
+packages:
+  yoziru.esphome-tesla-ble:
+    url: https://github.com/yoziru/esphome-tesla-ble.git
+    ref: ${tesla_ble_ref}
+    files: [tesla-ble-esp32-generic.dashboard.yml]
 
 esphome:
   name: ${name}
   friendly_name: ${friendly_name}
 
-esp32:
-  board: m5stack-atom
-  framework:
-    type: esp-idf
-
-logger:
-
 api:
   encryption:
     key: !secret api_encryption_key
-
-ota:
-  - platform: esphome
-
-safe_mode:
 
 wifi:
   networks:
@@ -35,19 +33,9 @@ wifi:
     - ssid: !secret wifi_ssid_main2
       password: !secret wifi_password_main2
   ap:
-    ssid: "${friendly_name}"
+    ssid: "Atom Echo"
     password: !secret ota_password
 
-captive_portal:
-
-esp32_ble_tracker:
-  scan_parameters:
-    active: true
-
-bluetooth_proxy:
-  active: true
-
-sensor:
-  - platform: wifi_signal
-    name: Wifi-signaal
-    update_interval: 60s
+tesla_ble_vehicle:
+  role: CHARGING_MANAGER
+  charging_amps_max: 16
