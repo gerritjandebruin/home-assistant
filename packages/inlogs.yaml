@@ -1,0 +1,36 @@
+# Geslaagde inlogs vastleggen: Home Assistant logt die zelf niet.
+# scripts/inlogs.py schrijft nieuwe inlogs naar /config/inlogs.log; deze
+# automation zet ze ook in het logboek (60 dagen, recorder).
+command_line:
+  - sensor:
+      name: Inlogs
+      unique_id: inlogs
+      icon: mdi:login
+      command: python3 /config/scripts/inlogs.py
+      scan_interval: 60
+      value_template: "{{ value_json.laatste }}"
+      json_attributes:
+        - inlogs
+
+automation:
+  - id: inlogs_logboek
+    alias: Inlog in het logboek
+    description: Zet elke nieuwe inlog met gebruiker, app en IP-adres in het logboek.
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: sensor.inlogs
+        not_from: [unknown, unavailable]
+        not_to: [unknown, unavailable, geen]
+    actions:
+      - repeat:
+          for_each: >
+            {{ trigger.to_state.attributes.inlogs
+               | selectattr('tijd', 'gt', trigger.from_state.state if trigger.from_state.state != 'geen' else '')
+               | list }}
+          sequence:
+            - action: logbook.log
+              data:
+                name: Inlog
+                entity_id: sensor.inlogs
+                message: "{{ repeat.item.gebruiker }} via {{ repeat.item.app }} vanaf {{ repeat.item.ip }}"
