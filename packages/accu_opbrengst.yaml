@@ -13,6 +13,11 @@ template:
           - sensor.sma_battery_discharge_total
         not_from: [unknown, unavailable]
         not_to: [unknown, unavailable]
+      # Zodat de sensor na een herstart of reload meteen een waarde heeft, ook als de accu stilstaat.
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
     sensor:
       - name: Thuisaccu opbrengst
         unique_id: thuisaccu_opbrengst
@@ -22,14 +27,18 @@ template:
         icon: mdi:cash-plus
         state: >
           {% set oud = this.state | float(0) %}
-          {% set d = trigger.to_state.state | float(0) - trigger.from_state.state | float(0) %}
-          {% set p = states('sensor.frank_energie_prices_current_electricity_price_all_in') | float(none) %}
-          {% if p is none or d <= 0 or d > 10 %}
+          {% if trigger.platform != 'state' %}
             {{ oud }}
-          {% elif trigger.entity_id == 'sensor.sma_battery_discharge_total' %}
-            {{ (oud + d * p) | round(4) }}
           {% else %}
-            {{ (oud - d * p) | round(4) }}
+            {% set d = trigger.to_state.state | float(0) - trigger.from_state.state | float(0) %}
+            {% set p = states('sensor.frank_energie_prices_current_electricity_price_all_in') | float(none) %}
+            {% if p is none or d <= 0 or d > 10 %}
+              {{ oud }}
+            {% elif trigger.entity_id == 'sensor.sma_battery_discharge_total' %}
+              {{ (oud + d * p) | round(4) }}
+            {% else %}
+              {{ (oud - d * p) | round(4) }}
+            {% endif %}
           {% endif %}
 
   # Volle cycli: ontladen energie gedeeld door de bruikbare capaciteit (twee modules, 6,56 kWh).
@@ -42,15 +51,19 @@ template:
         icon: mdi:battery-sync
         state: "{{ (states('sensor.sma_battery_discharge_total') | float(0) / 6.56) | round(1) }}"
         availability: "{{ has_value('sensor.sma_battery_discharge_total') }}"
-      # Rendement sinds de tellers liepen: (ontladen + wat er nu in zit) / geladen. Gaat ervan
-      # uit dat de accu leeg was bij het aansluiten; wordt nauwkeuriger naarmate er meer doorheen gaat.
+      # Rendement (round-trip) sinds het eerste meetpunt in Home Assistant, 7 december 2026
+      # 23:42: toen stonden de tellers op 20,179 kWh geladen en 16,282 kWh ontladen, bij 7%.
+      #   rendement = (ontladen sindsdien + toename van de inhoud) / geladen sindsdien
+      # De inhoud is laadtoestand × 6,56 kWh nominaal, dus op ~0,07 kWh nauwkeurig; het getal
+      # wordt betrouwbaarder naarmate er meer energie doorheen is gegaan.
       - name: Thuisaccu rendement
         unique_id: thuisaccu_rendement
         unit_of_measurement: "%"
         state_class: measurement
         icon: mdi:battery-heart-variant
         state: >
-          {% set g = states('sensor.sma_battery_charge_total') | float(0) %}
-          {% set o = states('sensor.sma_battery_discharge_total') | float(0) + states('sensor.sma_battery_soc_total') | float(0) * 6.56 / 100 %}
-          {{ (100 * o / g) | round(0) if g > 0 else none }}
-        availability: "{{ has_value('sensor.sma_battery_charge_total') }}"
+          {% set g = states('sensor.sma_battery_charge_total') | float(0) - 20.179 %}
+          {% set o = states('sensor.sma_battery_discharge_total') | float(0) - 16.282
+                     + (states('sensor.sma_battery_soc_total') | float(0) - 7) * 6.56 / 100 %}
+          {{ (100 * o / g) | round(0) if g > 1 else none }}
+        availability: "{{ has_value('sensor.sma_battery_charge_total') and has_value('sensor.sma_battery_soc_total') }}"
