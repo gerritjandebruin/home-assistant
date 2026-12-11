@@ -1,0 +1,56 @@
+# Opbrengst en slijtage van de thuisaccu, voor de Accu-tab.
+#
+# Opbrengst: elke kWh die de accu ontlaadt is de all-in Frank-prijs van dat moment waard,
+# elke kWh die hij laadt kost die prijs (ook uit eigen zon, want met saldering levert
+# teruglevering hetzelfde op). Verlies in de accu zit er dus automatisch in. Bron zijn de
+# echte tellers van de omvormer, net als in het Energy Dashboard. De sensor telt vanaf
+# 11 december 2026; telt een teller terug of is er geen prijs, dan slaat hij die stap over.
+template:
+  - triggers:
+      - trigger: state
+        entity_id:
+          - sensor.sma_battery_charge_total
+          - sensor.sma_battery_discharge_total
+        not_from: [unknown, unavailable]
+        not_to: [unknown, unavailable]
+    sensor:
+      - name: Thuisaccu opbrengst
+        unique_id: thuisaccu_opbrengst
+        unit_of_measurement: "€"
+        device_class: monetary
+        state_class: total
+        icon: mdi:cash-plus
+        state: >
+          {% set oud = this.state | float(0) %}
+          {% set d = trigger.to_state.state | float(0) - trigger.from_state.state | float(0) %}
+          {% set p = states('sensor.frank_energie_prices_current_electricity_price_all_in') | float(none) %}
+          {% if p is none or d <= 0 or d > 10 %}
+            {{ oud }}
+          {% elif trigger.entity_id == 'sensor.sma_battery_discharge_total' %}
+            {{ (oud + d * p) | round(4) }}
+          {% else %}
+            {{ (oud - d * p) | round(4) }}
+          {% endif %}
+
+  # Volle cycli: ontladen energie gedeeld door de bruikbare capaciteit (twee modules, 6,56 kWh).
+  # Telt alleen wat deze omvormer heeft gezien; de accu was tweedehands.
+  - sensor:
+      - name: Thuisaccu cycli
+        unique_id: thuisaccu_cycli
+        unit_of_measurement: cycli
+        state_class: total_increasing
+        icon: mdi:battery-sync
+        state: "{{ (states('sensor.sma_battery_discharge_total') | float(0) / 6.56) | round(1) }}"
+        availability: "{{ has_value('sensor.sma_battery_discharge_total') }}"
+      # Rendement sinds de tellers liepen: (ontladen + wat er nu in zit) / geladen. Gaat ervan
+      # uit dat de accu leeg was bij het aansluiten; wordt nauwkeuriger naarmate er meer doorheen gaat.
+      - name: Thuisaccu rendement
+        unique_id: thuisaccu_rendement
+        unit_of_measurement: "%"
+        state_class: measurement
+        icon: mdi:battery-heart-variant
+        state: >
+          {% set g = states('sensor.sma_battery_charge_total') | float(0) %}
+          {% set o = states('sensor.sma_battery_discharge_total') | float(0) + states('sensor.sma_battery_soc_total') | float(0) * 6.56 / 100 %}
+          {{ (100 * o / g) | round(0) if g > 0 else none }}
+        availability: "{{ has_value('sensor.sma_battery_charge_total') }}"
