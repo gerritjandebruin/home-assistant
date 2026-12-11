@@ -39,3 +39,38 @@ wifi:
 tesla_ble_vehicle:
   role: CHARGING_MANAGER
   charging_amps_max: 16
+
+# De component houdt bij verlies van de BLE-verbinding de laatste waarden vast. Thuis valt de
+# verbinding vaak een paar minuten weg; pas na 10 minuten zonder verbinding is de auto weg. Dan gaat
+# "In bereik" uit en worden de autosensoren onbekend. Locks, covers en climate kan ESPHome niet
+# onbekend maken; de helpers in Home Assistant die die spiegelen, kijken daarom naar "In bereik".
+binary_sensor:
+  - platform: template
+    id: tesla_in_bereik
+    name: "In bereik"
+    device_class: presence
+    lambda: return id(ble_tesla_id).connected();
+    filters:
+      - delayed_off: 10min
+    on_release:
+      # De ID's van de autosensoren bestaan pas na codegeneratie, dus selecteren op naam: alles
+      # behalve de eigen entiteiten van de Atom en de diagnose die bij de sleutel hoort.
+      - lambda: |-
+          auto eigen = [](EntityBase *e) {
+            for (const char *n : {"WiFi Signal", "Uptime", "BLE Signal", "Status", "In bereik",
+                                  "Pairing Required", "Version", "IP Address", "Last Command"})
+              if (e->name_equals(StringRef(n)))
+                return true;
+            return false;
+          };
+          for (auto *s : App.get_sensors())
+            if (!eigen(s) && s->has_state())
+              s->publish_state(NAN);
+          for (auto *b : App.get_binary_sensors())
+            if (!eigen(b) && b->has_state())
+              b->invalidate_state();
+          for (auto *t : App.get_text_sensors())
+            if (!eigen(t) && t->has_state()) {
+              t->set_has_state(false);
+              ControllerRegistry::notify_text_sensor_update(t);
+            }
