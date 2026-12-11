@@ -1,0 +1,99 @@
+# Kosten van thuisladen, kilometers en laden onderweg, voor de sectie Kosten op auto-laden.
+
+template:
+  # De Frank-sensor heeft state_class total, waardoor Home Assistant er per uur geen
+  # gemiddelde van bewaart. Deze kopie wel (measurement): zo blijft de prijshistorie als
+  # uurgemiddelde voor altijd in de langetermijnstatistiek, ook na de purge van 60 dagen.
+  # Uurgemiddelden vanaf 12 oktober 2026 zijn met de hand geïmporteerd.
+  - sensor:
+      - name: Stroomprijs all-in
+        unique_id: stroomprijs_all_in
+        unit_of_measurement: "€/kWh"
+        state_class: measurement
+        icon: mdi:currency-eur
+        state: "{{ states('sensor.frank_energie_prices_current_electricity_price_all_in') }}"
+        availability: "{{ has_value('sensor.frank_energie_prices_current_electricity_price_all_in') }}"
+
+  # Laadkosten thuis: elke kWh die de MID-meter van de Peblar telt, tegen de all-in
+  # Frank-prijs van dat moment. Zonder de bonus van Frank Slim Laden. Historie vanaf
+  # 12 oktober 2026 is met de hand geïmporteerd (uurtellers × gemiddelde kwartierprijs).
+  - triggers:
+      - trigger: state
+        entity_id: sensor.peblar_ev_charger_levenslange_energie
+        not_from: [unknown, unavailable]
+        not_to: [unknown, unavailable]
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+    sensor:
+      - name: Auto laadkosten
+        unique_id: auto_laadkosten
+        unit_of_measurement: "€"
+        device_class: monetary
+        state_class: total
+        icon: mdi:ev-station
+        state: >
+          {% set oud = this.state | float(0) %}
+          {% if trigger.platform != 'state' %}
+            {{ oud }}
+          {% else %}
+            {% set d = trigger.to_state.state | float(0) - trigger.from_state.state | float(0) %}
+            {% set p = states('sensor.frank_energie_prices_current_electricity_price_all_in') | float(none) %}
+            {{ (oud + d * p) | round(4) if p is not none and 0 < d < 25 else oud }}
+          {% endif %}
+
+  # De kilometerstand van de Bluetooth-module is onbekend als de auto weg is. Deze sensor
+  # houdt de laatste stand vast en heeft een state_class, zodat er km per maand uit komt.
+  - triggers:
+      - trigger: state
+        entity_id: sensor.fietsenstalling_tesla_odometer
+        not_to: [unknown, unavailable]
+    sensor:
+      - name: Auto kilometerstand
+        unique_id: auto_kilometerstand
+        unit_of_measurement: km
+        device_class: distance
+        state_class: total_increasing
+        icon: mdi:counter
+        state: "{{ states('sensor.fietsenstalling_tesla_odometer') | float | round(1) }}"
+
+  # Laden onderweg, geschat uit de laadstand en kilometerstand die de auto via Bluetooth
+  # meldt. Zolang hij thuis is, schuift het ijkpunt mee. Komt hij terug met meer km, dan is
+  #   onderweg geladen ≈ Δlaadstand × 43,6 kWh + km × 0,16 kWh/km − thuis geladen × 0,9
+  # (43,6 kWh bruikbaar volgens Tessie, februari 2025; 0,9 voor laadverlies thuis). Pas boven
+  # 3 kWh telt het mee: kleiner valt binnen de afronding van de laadstand en het verbruik.
+  - triggers:
+      - trigger: state
+        entity_id:
+          - sensor.fietsenstalling_tesla_battery
+          - sensor.fietsenstalling_tesla_odometer
+        not_to: [unknown, unavailable]
+    conditions:
+      - condition: template
+        value_template: >
+          {{ has_value('sensor.fietsenstalling_tesla_battery')
+             and has_value('sensor.fietsenstalling_tesla_odometer') }}
+    sensor:
+      - name: Auto onderweg geladen
+        unique_id: auto_onderweg_geladen
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        icon: mdi:map-marker-radius
+        state: >
+          {% set oud = this.state | float(0) %}
+          {% set a = this.attributes %}
+          {% if a.km is not defined %}
+            {{ oud }}
+          {% else %}
+            {% set km = states('sensor.fietsenstalling_tesla_odometer') | float - a.km %}
+            {% set soc = states('sensor.fietsenstalling_tesla_battery') | float - a.soc %}
+            {% set thuis = states('sensor.peblar_ev_charger_levenslange_energie') | float(a.peblar) - a.peblar %}
+            {% set ext = soc / 100 * 43.6 + km * 0.16 - thuis * 0.9 %}
+            {{ (oud + ext) | round(1) if km >= 1 and ext >= 3 else oud }}
+          {% endif %}
+        attributes:
+          soc: "{{ states('sensor.fietsenstalling_tesla_battery') | float }}"
+          km: "{{ states('sensor.fietsenstalling_tesla_odometer') | float }}"
+          peblar: "{{ states('sensor.peblar_ev_charger_levenslange_energie') | float(0) }}"
