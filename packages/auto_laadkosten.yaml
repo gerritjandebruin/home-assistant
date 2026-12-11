@@ -4,7 +4,8 @@ template:
   # De Frank-sensor heeft state_class total, waardoor Home Assistant er per uur geen
   # gemiddelde van bewaart. Deze kopie wel (measurement): zo blijft de prijshistorie als
   # uurgemiddelde voor altijd in de langetermijnstatistiek, ook na de purge van 60 dagen.
-  # Uurgemiddelden vanaf 12 oktober 2026 zijn met de hand geïmporteerd.
+  # Met de hand geïmporteerd: 10 juli – 12 oktober 2026 (begin Frank-contract, toen nog uurprijzen)
+  # uit de publieke prijs-API van Frank, daarna uurgemiddelden van de kwartierprijzen in de recorder.
   - sensor:
       - name: Stroomprijs all-in
         unique_id: stroomprijs_all_in
@@ -16,7 +17,7 @@ template:
 
   # Laadkosten thuis: elke kWh die de MID-meter van de Peblar telt, tegen de all-in
   # Frank-prijs van dat moment. Zonder de bonus van Frank Slim Laden. Historie vanaf
-  # 12 oktober 2026 is met de hand geïmporteerd (uurtellers × gemiddelde kwartierprijs).
+  # 10 juli 2026 is met de hand geïmporteerd (uurtellers Peblar × uurprijs).
   - triggers:
       - trigger: state
         entity_id: sensor.peblar_ev_charger_levenslange_energie
