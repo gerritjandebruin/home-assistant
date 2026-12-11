@@ -13,11 +13,9 @@ template:
           - sensor.sma_battery_discharge_total
         not_from: [unknown, unavailable]
         not_to: [unknown, unavailable]
-      # Zodat de sensor na een herstart of reload meteen een waarde heeft, ook als de accu stilstaat.
-      - trigger: homeassistant
-        event: start
+      # Correctie met de hand: event zet_sensorwaarde met als data {entity_id: waarde}.
       - trigger: event
-        event_type: event_template_reloaded
+        event_type: zet_sensorwaarde
     sensor:
       - name: Thuisaccu opbrengst
         unique_id: thuisaccu_opbrengst
@@ -27,7 +25,9 @@ template:
         icon: mdi:cash-plus
         state: >
           {% set oud = this.state | float(0) %}
-          {% if trigger.platform != 'state' %}
+          {% if trigger.platform == 'event' %}
+            {{ trigger.event.data.get(this.entity_id, oud) }}
+          {% elif trigger.platform != 'state' %}
             {{ oud }}
           {% else %}
             {% set d = trigger.to_state.state | float(0) - trigger.from_state.state | float(0) %}
@@ -67,3 +67,51 @@ template:
                      + (states('sensor.sma_battery_soc_total') | float(0) - 7) * 6.56 / 100 %}
           {{ (100 * o / g) | round(0) if g > 1 else none }}
         availability: "{{ has_value('sensor.sma_battery_charge_total') and has_value('sensor.sma_battery_soc_total') }}"
+
+  # Laadprijs van wat er nu in de accu zit: de waarde van de inhoud gedeeld door de inhoud.
+  # Laden voegt kWh × prijs toe aan de waarde (inclusief wat er in de accu verloren gaat),
+  # ontladen haalt er naar rato een deel af. Zo zie je of ontladen tegen de prijs van nu loont.
+  # Startwaarde: berekend vanaf 7 december 2026 (7% tegen de prijs van dat moment).
+  - triggers:
+      - trigger: state
+        entity_id:
+          - sensor.sma_battery_charge_total
+          - sensor.sma_battery_discharge_total
+        not_from: [unknown, unavailable]
+        not_to: [unknown, unavailable]
+      # Correctie met de hand: event zet_sensorwaarde met als data {entity_id: waarde}.
+      - trigger: event
+        event_type: zet_sensorwaarde
+    sensor:
+      - name: Thuisaccu waarde inhoud
+        unique_id: thuisaccu_waarde_inhoud
+        unit_of_measurement: "€"
+        state_class: measurement
+        icon: mdi:cash
+        state: >
+          {% set w = this.state | float(0) %}
+          {% if trigger.platform == 'event' %}
+            {{ trigger.event.data.get(this.entity_id, w) }}
+          {% else %}
+            {% set d = trigger.to_state.state | float(0) - trigger.from_state.state | float(0) %}
+            {% set p = states('sensor.frank_energie_prices_current_electricity_price_all_in') | float(none) %}
+            {% if d <= 0 or d > 10 %}
+              {{ w }}
+            {% elif trigger.entity_id == 'sensor.sma_battery_charge_total' %}
+              {{ ((w + d * p) if p is not none else w) | round(4) }}
+            {% else %}
+              {% set e = states('sensor.sma_battery_soc_total') | float(0) * 6.56 / 100 + d %}
+              {{ ([w - w * d / [e, 0.1] | max, 0] | max) | round(4) }}
+            {% endif %}
+          {% endif %}
+
+  - sensor:
+      - name: Thuisaccu laadprijs inhoud
+        unique_id: thuisaccu_laadprijs_inhoud
+        unit_of_measurement: "€/kWh"
+        state_class: measurement
+        icon: mdi:battery-heart
+        state: >
+          {% set e = states('sensor.sma_battery_soc_total') | float(0) * 6.56 / 100 %}
+          {{ (states('sensor.thuisaccu_waarde_inhoud') | float(0) / e) | round(4) if e > 0.2 else none }}
+        availability: "{{ has_value('sensor.thuisaccu_waarde_inhoud') and has_value('sensor.sma_battery_soc_total') }}"

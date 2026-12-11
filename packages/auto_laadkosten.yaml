@@ -23,10 +23,9 @@ template:
         entity_id: sensor.peblar_ev_charger_levenslange_energie
         not_from: [unknown, unavailable]
         not_to: [unknown, unavailable]
-      - trigger: homeassistant
-        event: start
+      # Correctie met de hand: event zet_sensorwaarde met als data {entity_id: waarde}.
       - trigger: event
-        event_type: event_template_reloaded
+        event_type: zet_sensorwaarde
     sensor:
       - name: Auto laadkosten
         unique_id: auto_laadkosten
@@ -36,7 +35,9 @@ template:
         icon: mdi:ev-station
         state: >
           {% set oud = this.state | float(0) %}
-          {% if trigger.platform != 'state' %}
+          {% if trigger.platform == 'event' %}
+            {{ trigger.event.data.get(this.entity_id, oud) }}
+          {% elif trigger.platform != 'state' %}
             {{ oud }}
           {% else %}
             {% set d = trigger.to_state.state | float(0) - trigger.from_state.state | float(0) %}
