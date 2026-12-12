@@ -11,8 +11,11 @@ Omdat alle vensters "dagelijks" zijn en het schema elke dag om 13:00 wordt verva
 een venster na 13:00 voor vandaag en een venster vóór 13:00 voor morgen.
 Laden en ontladen pas bij minstens DREMPEL prijsverschil; anders houdt het plan de accu vast.
 Met --vast-tot houdt het plan de accu tot dat moment hoe dan ook vast (helper in HA).
+Met --auto=uit hangt de Tesla niet aan de Peblar en mag de accu ook 's nachts ontladen; bij in- en
+uitpluggen plant de automation opnieuw met --forceer (dan mag het ook vóór 13:00, met de prijzen
+die er zijn).
 
-Gebruik: accu_plan.py [--droog] [--forceer] [--vast-tot=ISO] VAN PRIJZEN  (begintijd ISO, kommalijst all-in-prijzen)
+Gebruik: accu_plan.py [--droog] [--forceer] [--vast-tot=ISO] [--auto=aan|uit] VAN PRIJZEN  (begintijd ISO, kommalijst all-in-prijzen)
 Uitvoer: één regel JSON. Exitcode 0 = geschreven of al gedaan vandaag, 2 = prijzen voor
 morgen nog niet binnen, 1 = fout.
 """
@@ -47,7 +50,8 @@ VENSTER_KOSTEN = 0.002  # € per venster-uur, zodat gelijkwaardige uren geen ve
 # ontladen kWh; de waarde van een kWh in de accu aan het eind is wat bijladen kost.
 DREMPEL = 0.15
 # Uren waarin Frank de Tesla laadt: dan nooit ontladen, anders loopt de accu leeg in de auto.
-# Het huisverbruik komt die uren van het net, tegen de nachtprijs.
+# Het huisverbruik komt die uren van het net, tegen de nachtprijs. Geldt alleen als de Tesla aan
+# de Peblar hangt (--auto=aan, de standaard).
 AUTO_UREN = set(range(22, 24)) | set(range(0, 6))
 DAGEN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
@@ -157,7 +161,7 @@ def stap(soc, actie, last, pv):
     return min(CAP, soc), afname, terug, d
 
 
-def plan(soc0, uren, prijs, last, pv, vast_tot=None):
+def plan(soc0, uren, prijs, last, pv, vast_tot=None, auto=True):
     n = len(uren)
     niveaus = int(round(CAP / STAP)) + 1
     idx = lambda s: min(niveaus - 1, max(0, int(round(s / STAP))))
@@ -171,7 +175,7 @@ def plan(soc0, uren, prijs, last, pv, vast_tot=None):
         nieuw = [0.0] * niveaus
         if vast_tot and t < vast_tot:
             mogelijk = ("houden",)
-        elif t.hour in AUTO_UREN:
+        elif auto and t.hour in AUTO_UREN:
             mogelijk = ("houden", "laden")
         else:
             mogelijk = ("normaal", "houden", "laden")
@@ -240,7 +244,9 @@ def main():
     try:
         with open(STATUS) as f:
             vorige = json.load(f)
-        if not (droog or forceer) and vorige.get("datum") == nu.date().isoformat() and vorige.get("geschreven"):
+        gepland = dt.datetime.fromisoformat(vorige["tijd"]) if vorige.get("tijd") else None
+        if not (droog or forceer) and vorige.get("geschreven") and vorige.get("datum") == nu.date().isoformat() \
+                and (gepland is None or gepland >= nu.replace(hour=13, minute=0, second=0, microsecond=0)):
             print(json.dumps({"status": "al gepland", "vensters": vorige.get("vensters")}))
             return 0
     except (OSError, ValueError):
@@ -251,6 +257,7 @@ def main():
         print(json.dumps({"status": "fout", "fout": "gebruik: accu_plan.py [--droog] [--forceer] [--vast-tot=ISO] VAN PRIJZEN"}))
         return 1
     vast_tot = None
+    auto = "--auto=uit" not in sys.argv
     for x in sys.argv[1:]:
         if x.startswith("--vast-tot="):
             try:  # helper input_datetime; "unknown" of leeg = geen vasthouden
@@ -261,7 +268,11 @@ def main():
     prijs = uurprijzen(*args)
     start = nu.replace(minute=0, second=0, microsecond=0)
     morgen = (start + dt.timedelta(days=1)).date()
-    if not droog and not any(t.date() == morgen and t.hour == 23 for t in prijs):
+    if forceer:
+        if max(prijs) < start + dt.timedelta(hours=6):
+            print(json.dumps({"status": "te weinig prijzen"}))
+            return 2
+    elif not droog and not any(t.date() == morgen and t.hour == 23 for t in prijs):
         print(json.dumps({"status": "prijzen morgen nog niet binnen"}))
         return 2
     uren = sorted(t for t in prijs if t >= start)
@@ -275,7 +286,7 @@ def main():
     except (TypeError, ValueError):
         soc0 = 0.5 * CAP
 
-    acties, verloop, kosten = plan(soc0, uren, prijs, last, pv, vast_tot)
+    acties, verloop, kosten = plan(soc0, uren, prijs, last, pv, vast_tot, auto)
     basis = doorrekenen(soc0, uren, ["normaal"] * len(uren), prijs, last, pv)
     kosten = doorrekenen(soc0, uren, acties, prijs, last, pv)
     # alleen de komende 24 uur in vensters; daarna plant de volgende run opnieuw
@@ -285,6 +296,8 @@ def main():
     uit = {
         "status": "droog" if droog else "geschreven",
         "datum": nu.date().isoformat(),
+        "tijd": nu.isoformat(timespec="seconds"),
+        "auto": auto,
         "soc_start": round(soc0 / CAP * 100),
         "vensters": [f'{v["timestampStartLocal"]}-{v["timestampEndLocal"]} {v["chargingPower"]} W' for v in tf],
         "verwachte_besparing": round(basis - kosten, 2),

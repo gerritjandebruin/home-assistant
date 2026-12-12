@@ -3,7 +3,9 @@
 # het gelukt is (de prijzen voor morgen komen rond 13:00-14:00); het script doet niets meer als
 # het die dag al geschreven heeft. Mislukt het, dan blijven de vensters van gisteren staan.
 # Het plan laadt en ontlaadt pas bij 15 ct verschil (DREMPEL in het script); tot "vasthouden tot"
-# houdt het de accu hoe dan ook vast, bv. voor noodstroom.
+# houdt het de accu hoe dan ook vast, bv. voor noodstroom. 's Nachts (22-06) ontlaadt het niet als
+# de Tesla aan de Peblar hangt, zodat de accu niet in de auto leegloopt; bij in- of uitpluggen plant
+# het opnieuw.
 input_datetime:
   thuisaccu_vasthouden_tot:
     name: Thuisaccu vasthouden tot
@@ -14,7 +16,9 @@ input_datetime:
 shell_command:
   accu_plan: >-
     python3 /config/scripts/accu_plan.py
+    {{ extra | default('') }}
     --vast-tot={{ states('input_datetime.thuisaccu_vasthouden_tot') | replace(' ', 'T') }}
+    --auto={{ 'uit' if is_state('sensor.peblar_ev_charger_status', 'no_ev_connected') else 'aan' }}
     {{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices')[0]['from'] | string | replace(' ', 'T') }}
     {{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') | map(attribute='price') | join(',') }}
 
@@ -25,7 +29,7 @@ command_line:
       command: cat /config/.accu_plan.json
       scan_interval: 600
       value_template: "{{ value_json.datum }}"
-      json_attributes: [vensters, verwachte_besparing, soc_start, plan]
+      json_attributes: [vensters, verwachte_besparing, soc_start, plan, tijd, auto]
       icon: mdi:calendar-clock
 
 # binary_sensor.accuplan_probleem (aan als er na 17:00 nog geen schema voor vandaag is) is een
@@ -43,8 +47,11 @@ automation:
       - condition: time
         after: "13:00:00"
         before: "17:00:00"
+      # nog geen plan van na 13:00 vandaag (een herplanning bij inpluggen telt niet mee)
       - condition: template
-        value_template: "{{ states('sensor.accuplan') != now().date() | string }}"
+        value_template: >
+          {{ states('sensor.accuplan') != now().date() | string
+             or as_datetime(state_attr('sensor.accuplan', 'tijd') or '2000-01-01T00:00:00+00:00') < today_at('13:00') }}
       - condition: template
         value_template: "{{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') | count > 0 }}"
     actions:
@@ -61,4 +68,41 @@ automation:
             data:
               name: Thuisaccu
               message: "Laadschema gezet: {{ (uitvoer.stdout | from_json).vensters | join(', ') }}"
+              entity_id: sensor.accuplan
+
+  - id: accu_plan_peblar
+    alias: Thuisaccu - opnieuw plannen bij in- of uitpluggen Tesla
+    description: Plant de thuisaccu opnieuw als de Tesla aan de Peblar gaat of eraf komt, zodat de accu alleen 's nachts vastgehouden wordt als de auto er hangt. Zie packages/accu_plan.yaml.
+    mode: queued
+    max: 2
+    triggers:
+      - trigger: state
+        entity_id: sensor.peblar_ev_charger_status
+        to: no_ev_connected
+        for: "00:02:00"
+      - trigger: state
+        entity_id: sensor.peblar_ev_charger_status
+        from: no_ev_connected
+        for: "00:02:00"
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.to_state.state not in ['unknown', 'unavailable'] and trigger.from_state.state not in ['unknown', 'unavailable'] }}"
+      - condition: template
+        value_template: "{{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') | count > 0 }}"
+    actions:
+      - action: shell_command.accu_plan
+        data:
+          extra: --forceer
+        response_variable: uitvoer
+      - if:
+          - condition: template
+            value_template: "{{ uitvoer.returncode == 0 }}"
+        then:
+          - action: homeassistant.update_entity
+            target:
+              entity_id: sensor.accuplan
+          - action: logbook.log
+            data:
+              name: Thuisaccu
+              message: "Opnieuw gepland ({{ 'Tesla aangesloten' if trigger.from_state.state == 'no_ev_connected' else 'Tesla losgekoppeld' }}): {{ (uitvoer.stdout | from_json).vensters | join(', ') or 'geen vensters' }}"
               entity_id: sensor.accuplan
