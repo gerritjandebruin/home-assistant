@@ -2867,3 +2867,39 @@
       data:
         tag: netfrequentie
   mode: single
+- id: voortuin_buitenlamp_donker
+  alias: Voortuin buitenlamp alleen als het donker is
+  description: Buitenlamp bij de voordeur aan zolang de zon onder is, uit als het
+    licht is. Wordt hij overdag aangezet, dan gaat hij meteen weer uit. Bij een herstart
+    van HA of het terugkomen van de lamp zet hij de juiste stand.
+  triggers:
+  - trigger: state
+    entity_id: sun.sun
+    to:
+  - trigger: homeassistant
+    event: start
+  - trigger: state
+    entity_id: light.buitenlamp
+    from: unavailable
+  - trigger: state
+    entity_id: light.buitenlamp
+    to: 'on'
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: state
+        entity_id: sun.sun
+        state: below_horizon
+      sequence:
+      - condition: state
+        entity_id: light.buitenlamp
+        state: 'off'
+      - action: light.turn_on
+        target:
+          entity_id: light.buitenlamp
+    default:
+    - action: light.turn_off
+      target:
+        entity_id: light.buitenlamp
+  mode: restart
