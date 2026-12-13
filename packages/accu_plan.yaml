@@ -8,6 +8,13 @@
 # houdt het de accu hoe dan ook vast, bv. voor noodstroom. 's Nachts (22-06) ontlaadt het niet als
 # de Tesla aan de Peblar hangt, zodat de accu niet in de auto leegloopt; bij in- of uitpluggen plant
 # het opnieuw.
+# De knop "Accu volladen" (input_boolean.thuisaccu_volladen) laadt de accu van het net vol en
+# overstemt het plan tot hij op 100 % staat; daarna gaat de knop uit en plant het opnieuw.
+input_boolean:
+  thuisaccu_volladen:
+    name: Accu volladen
+    icon: mdi:battery-charging-100
+
 input_datetime:
   thuisaccu_vasthouden_tot:
     name: Thuisaccu vasthouden tot
@@ -60,6 +67,9 @@ automation:
              or as_datetime(state_attr('sensor.accuplan', 'tijd') or '2000-01-01T00:00:00+00:00') < today_at('13:00') }}
       - condition: template
         value_template: "{{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') | count > 0 }}"
+      - condition: state
+        entity_id: input_boolean.thuisaccu_volladen
+        state: "off"
     actions:
       - action: shell_command.accu_plan
         response_variable: uitvoer
@@ -95,6 +105,9 @@ automation:
         value_template: "{{ trigger.to_state.state not in ['unknown', 'unavailable'] and trigger.from_state.state not in ['unknown', 'unavailable'] }}"
       - condition: template
         value_template: "{{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') | count > 0 }}"
+      - condition: state
+        entity_id: input_boolean.thuisaccu_volladen
+        state: "off"
     actions:
       - action: shell_command.accu_plan
         data:
@@ -112,3 +125,57 @@ automation:
               name: Thuisaccu
               message: "Opnieuw gepland ({{ 'Tesla aangesloten' if trigger.from_state.state == 'no_ev_connected' else 'Tesla losgekoppeld' }}): {{ (uitvoer.stdout | from_json).vensters | join(', ') or 'geen vensters' }}"
               entity_id: sensor.accuplan
+
+  - id: accu_volladen
+    alias: Thuisaccu - volladen
+    description: Knop Accu volladen. Aan zet laadvensters op 3 kW tot de accu vol is; bij 100 % gaat de knop uit, en uit plant het accuplan opnieuw. Zie packages/accu_plan.yaml.
+    mode: queued
+    max: 3
+    triggers:
+      - trigger: state
+        entity_id: input_boolean.thuisaccu_volladen
+        from: "off"
+        to: "on"
+        id: aan
+      - trigger: state
+        entity_id: input_boolean.thuisaccu_volladen
+        from: "on"
+        to: "off"
+        id: uit
+      - trigger: numeric_state
+        entity_id: sensor.thuisaccu_laadtoestand
+        above: 99
+        id: vol
+    conditions:
+      - condition: template
+        value_template: "{{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') | count > 0 }}"
+    actions:
+      - choose:
+          - conditions:
+              - condition: trigger
+                id: vol
+              - condition: state
+                entity_id: input_boolean.thuisaccu_volladen
+                state: "on"
+            sequence:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.thuisaccu_volladen
+          - conditions:
+              - condition: trigger
+                id: [aan, uit]
+            sequence:
+              - action: shell_command.accu_plan
+                data:
+                  extra: "{{ '--forceer --vol' if trigger.id == 'aan' else '--forceer' }}"
+                response_variable: uitvoer
+              - action: homeassistant.update_entity
+                target:
+                  entity_id: sensor.accuplan
+              - action: logbook.log
+                data:
+                  name: Thuisaccu
+                  message: >-
+                    {{ 'Volladen' if trigger.id == 'aan' else 'Volladen klaar, opnieuw gepland' }}:
+                    {{ (uitvoer.stdout | from_json).vensters | default([]) | join(', ') if uitvoer.returncode == 0 else 'mislukt (' ~ uitvoer.stdout ~ ')' }}
+                  entity_id: sensor.accuplan

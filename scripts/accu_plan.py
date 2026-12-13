@@ -12,13 +12,17 @@ een venster na 13:00 voor vandaag en een venster vóór 13:00 voor morgen.
 Laden en ontladen pas bij minstens DREMPEL prijsverschil; anders houdt het plan de accu vast.
 Na de bekende prijzen kijkt het plan tot HORIZON uur vooruit met de NED-schatting
 (sensor.stroomprijs_schatting) min de foutmarge, zodat een dure dag na morgen telt. Op die
-geschatte uren laadt het plan niet van het net; ze bepalen alleen wat energie in de accu waard is.
+geschatte uren laadt het plan niet van het net; ze tellen alleen als kans om duur te ontladen.
+Drempel en eindwaarde rekenen alleen met bekende prijzen.
 Met --vast-tot houdt het plan de accu tot dat moment hoe dan ook vast (helper in HA).
 Met --auto=uit hangt de Tesla niet aan de Peblar en mag de accu ook 's nachts ontladen; bij in- en
 uitpluggen plant de automation opnieuw met --forceer (dan mag het ook vóór 13:00, met de prijzen
 die er zijn).
 
-Gebruik: accu_plan.py [--droog] [--forceer] [--vast-tot=ISO] [--auto=aan|uit] VAN PRIJZEN  (begintijd ISO, kommalijst all-in-prijzen)
+Met --vol laadt het de komende 24 uur van het net tot de accu vol is (knop Volladen in HA); de
+automation plant opnieuw zodra hij op 100 % staat.
+
+Gebruik: accu_plan.py [--droog] [--forceer] [--vol] [--vast-tot=ISO] [--auto=aan|uit] VAN PRIJZEN  (begintijd ISO, kommalijst all-in-prijzen)
 Uitvoer: één regel JSON. Exitcode 0 = geschreven of al gedaan vandaag, 2 = prijzen voor
 morgen nog niet binnen, 1 = fout.
 """
@@ -187,25 +191,29 @@ def stap(soc, actie, last, pv):
     return min(CAP, soc), afname, terug, d
 
 
-def plan(soc0, uren, prijs, last, pv, vast_tot=None, auto=True, geschat=frozenset()):
+def plan(soc0, uren, prijs, last, pv, vast_tot=None, auto=True, geschat=frozenset(), vol=False):
     n = len(uren)
     niveaus = int(round(CAP / STAP)) + 1
     idx = lambda s: min(niveaus - 1, max(0, int(round(s / STAP))))
-    p_min = min(prijs[t] for t in uren)
+    # drempel en eindwaarde alleen op bekende prijzen: de schatting min de marge zou bewaren te goedkoop maken
+    bekend = [t for t in uren if t not in geschat] or uren
+    p_min = min(prijs[t] for t in bekend)
     # boete per ontladen kWh, zodat ontladen pas loont bij DREMPEL boven de goedkoopste laadprijs
     straf = max(0.0, DREMPEL - p_min * (1 / ETA ** 2 - 1))
-    kosten = [s * STAP * eindwaarde(prijs, uren) * -1 for s in range(niveaus)]  # waarde van wat overblijft
+    kosten = [s * STAP * eindwaarde(prijs, bekend) * -1 for s in range(niveaus)]  # waarde van wat overblijft
     keuze = [[None] * niveaus for _ in range(n)]
     for k in range(n - 1, -1, -1):
         t = uren[k]
         nieuw = [0.0] * niveaus
-        if vast_tot and t < vast_tot:
+        if vol:  # handmatig volladen: overal laden; een volle accu houdt het venster vast
+            mogelijk = ("laden",)
+        elif vast_tot and t < vast_tot:
             mogelijk = ("houden",)
         elif auto and t.hour in AUTO_UREN:
             mogelijk = ("houden", "laden")
         else:
             mogelijk = ("normaal", "houden", "laden")
-        if t in geschat:  # op een geschatte prijs nooit van het net laden
+        if t in geschat and not vol:  # op een geschatte prijs nooit van het net laden
             mogelijk = tuple(a for a in mogelijk if a != "laden")
         for s in range(niveaus):
             beste = None
@@ -228,13 +236,13 @@ def plan(soc0, uren, prijs, last, pv, vast_tot=None, auto=True, geschat=frozense
     return acties, verloop, kosten[idx(soc0)]
 
 
-def doorrekenen(soc0, uren, acties, prijs, last, pv):
+def doorrekenen(soc0, uren, acties, prijs, last, pv, geschat=frozenset()):
     """Energiekosten van een reeks acties, min de waarde van wat er aan het eind in de accu zit."""
     s, totaal = soc0, 0.0
     for t, a in zip(uren, acties):
         s, af, terug, _ = stap(s, a, last[t.hour], pv[t])
         totaal += af * prijs[t] - terug * terugleverwaarde(t, prijs[t])
-    return totaal - s * eindwaarde(prijs, uren)
+    return totaal - s * eindwaarde(prijs, [t for t in uren if t not in geschat] or uren)
 
 
 def vensters(uren, acties):
@@ -315,9 +323,10 @@ def main():
     except (TypeError, ValueError):
         soc0 = 0.5 * CAP
 
-    acties, verloop, kosten = plan(soc0, uren, prijs, last, pv, vast_tot, auto, geschat)
-    basis = doorrekenen(soc0, uren, ["normaal"] * len(uren), prijs, last, pv)
-    kosten = doorrekenen(soc0, uren, acties, prijs, last, pv)
+    vol = "--vol" in sys.argv
+    acties, verloop, kosten = plan(soc0, uren, prijs, last, pv, vast_tot, auto, geschat, vol)
+    basis = doorrekenen(soc0, uren, ["normaal"] * len(uren), prijs, last, pv, geschat)
+    kosten = doorrekenen(soc0, uren, acties, prijs, last, pv, geschat)
     # alleen de komende 24 uur in vensters; daarna plant de volgende run opnieuw
     n24 = min(24, len(uren))
     tf = vensters(uren[:n24], acties[:n24])
