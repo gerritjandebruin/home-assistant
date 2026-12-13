@@ -2869,13 +2869,23 @@
   mode: single
 - id: voortuin_buitenlamp_donker
   alias: Voortuin buitenlamp alleen als het donker is
-  description: Buitenlamp bij de voordeur aan zolang de zon onder is, uit als het
-    licht is. Wordt hij overdag aangezet, dan gaat hij meteen weer uit. Bij een herstart
-    van HA of het terugkomen van de lamp zet hij de juiste stand.
+  description: 'Buitenlamp bij de voordeur aan na de burgerlijke schemering (zon
+    6 graden onder de horizon), uit als het weer licht wordt. Tot 23:00 op 100%,
+    daarna en in de ochtend gedimd op 20%. Komt iemand thuis terwijl hij gedimd
+    is, dan 10 minuten op 100%. Wordt hij overdag aangezet, dan gaat hij meteen
+    weer uit. Bij een herstart van HA of het terugkomen van de lamp zet hij de
+    juiste stand.'
   triggers:
-  - trigger: state
+  - trigger: numeric_state
     entity_id: sun.sun
-    to:
+    attribute: elevation
+    below: -6
+  - trigger: numeric_state
+    entity_id: sun.sun
+    attribute: elevation
+    above: -6
+  - trigger: time
+    at: '23:00:00'
   - trigger: homeassistant
     event: start
   - trigger: state
@@ -2884,22 +2894,62 @@
   - trigger: state
     entity_id: light.buitenlamp
     to: 'on'
+    id: handmatig
+  - trigger: state
+    entity_id:
+    - person.gerrit_jan
+    - person.mirjam
+    to: home
+    id: thuiskomst
   conditions: []
+  variables:
+    donker: '{{ state_attr(''sun.sun'', ''elevation'') | float(0) < -6 }}'
+    nacht: '{{ now().hour >= 23 or now().hour < 12 }}'
   actions:
   - choose:
     - conditions:
-      - condition: state
-        entity_id: sun.sun
-        state: below_horizon
+      - condition: template
+        value_template: '{{ not donker }}'
       sequence:
-      - condition: state
-        entity_id: light.buitenlamp
-        state: 'off'
+      - action: light.turn_off
+        target:
+          entity_id: light.buitenlamp
+    - conditions:
+      - condition: trigger
+        id: handmatig
+      sequence: []
+    - conditions:
+      - condition: trigger
+        id: thuiskomst
+      - condition: template
+        value_template: '{{ nacht }}'
+      sequence:
       - action: light.turn_on
         target:
           entity_id: light.buitenlamp
-    default:
-    - action: light.turn_off
-      target:
-        entity_id: light.buitenlamp
-  mode: restart
+        data:
+          brightness_pct: 100
+      - delay:
+          minutes: 10
+      - condition: template
+        value_template: '{{ state_attr(''sun.sun'', ''elevation'') | float(0) < -6
+          and (now().hour >= 23 or now().hour < 12) and is_state(''light.buitenlamp'',
+          ''on'') }}'
+      - action: light.turn_on
+        target:
+          entity_id: light.buitenlamp
+        data:
+          brightness_pct: 20
+    - conditions:
+      - condition: not
+        conditions:
+        - condition: trigger
+          id: thuiskomst
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id: light.buitenlamp
+        data:
+          brightness_pct: '{{ 20 if nacht else 100 }}'
+  mode: parallel
+  max: 10
