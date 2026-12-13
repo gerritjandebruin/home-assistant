@@ -1,6 +1,6 @@
 # Dagelijks laadschema voor de thuisaccu: scripts/accu_plan.py plant op de Frank-prijzen van
-# vandaag en morgen en zet de tijdvensters in Sunny Portal. Draait vanaf 13:00 elk kwartier tot
-# het gelukt is (de prijzen voor morgen komen rond 13:00-14:00); het script doet niets meer als
+# vandaag en morgen en zet de tijdvensters in Sunny Portal. Draait zodra de prijzen voor morgen
+# binnen zijn (rond 13:15), en vanaf 13:00 elk kwartier tot het gelukt is; het script doet niets meer als
 # het die dag al geschreven heeft. Mislukt het, dan blijven de vensters van gisteren staan.
 # Na de Frank-prijzen kijkt het tot 48 uur vooruit met sensor.stroomprijs_schatting min de foutmarge;
 # op die geschatte uren laadt het nooit van het net.
@@ -43,6 +43,10 @@ automation:
     description: Zet dagelijks na 13:00 de tijdvensters van de thuisaccu op de prijzen van morgen. Zie packages/accu_plan.yaml.
     mode: single
     triggers:
+      # meteen zodra Frank de prijzen voor morgen geeft (rond 13:15); het kwartier is het vangnet
+      - trigger: state
+        entity_id: sensor.meterkast_frank_energie_stroomprijzen_hoogste_elektriciteitsprijs_morgen_all_in
+        not_to: [unknown, unavailable]
       - trigger: time_pattern
         minutes: /15
     conditions:
