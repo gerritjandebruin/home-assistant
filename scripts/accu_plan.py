@@ -10,6 +10,9 @@ naar Sunny Portal (Tijdvenstergestuurd opladen):
 Omdat alle vensters "dagelijks" zijn en het schema elke dag om 13:00 wordt vervangen, geldt
 een venster na 13:00 voor vandaag en een venster vóór 13:00 voor morgen.
 Laden en ontladen pas bij minstens DREMPEL prijsverschil; anders houdt het plan de accu vast.
+Na de bekende prijzen kijkt het plan tot HORIZON uur vooruit met de NED-schatting
+(sensor.stroomprijs_schatting) min de foutmarge, zodat een dure dag na morgen telt. Op die
+geschatte uren laadt het plan niet van het net; ze bepalen alleen wat energie in de accu waard is.
 Met --vast-tot houdt het plan de accu tot dat moment hoe dan ook vast (helper in HA).
 Met --auto=uit hangt de Tesla niet aan de Peblar en mag de accu ook 's nachts ontladen; bij in- en
 uitpluggen plant de automation opnieuw met --forceer (dan mag het ook vóór 13:00, met de prijzen
@@ -53,6 +56,7 @@ DREMPEL = 0.15
 # Het huisverbruik komt die uren van het net, tegen de nachtprijs. Geldt alleen als de Tesla aan
 # de Peblar hangt (--auto=aan, de standaard).
 AUTO_UREN = set(range(22, 24)) | set(range(0, 6))
+HORIZON = 48          # uur vooruit vanaf nu, aangevuld met de prijsschatting
 DAGEN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
@@ -79,6 +83,28 @@ def uurprijzen(van, csv):
         u = t + dt.timedelta(minutes=stap_min * i)
         per_uur[u.replace(minute=0)].append(w)
     return {u: sum(v) / len(v) for u, v in per_uur.items()}
+
+
+def schatting(c, prijs, start):
+    """Vult de uren na de bekende prijzen aan met de NED-schatting min de foutmarge, tot HORIZON.
+
+    Geeft de set geschatte uren terug. De marge maakt latere uren voorzichtig goedkoper: laden nu
+    voor later loont dan alleen als het ook bij een tegenvallende schatting loont."""
+    _, a = db_state(c, "sensor.stroomprijs_schatting")
+    try:
+        marge = float(a.get("fout_per_uur") or 0.05)
+        reeks = [(dt.datetime.fromisoformat(t).astimezone(TZ), float(p)) for t, p in a.get("schatting") or []]
+    except (TypeError, ValueError):
+        return set()
+    eind = start + dt.timedelta(hours=HORIZON)
+    laatste = max(prijs)
+    geschat = set()
+    for t, p in reeks:
+        t = t.replace(minute=0, second=0, microsecond=0)
+        if laatste < t < eind and t not in prijs:
+            prijs[t] = p - marge
+            geschat.add(t)
+    return geschat
 
 
 def verbruiksprofiel(c, nu):
@@ -161,7 +187,7 @@ def stap(soc, actie, last, pv):
     return min(CAP, soc), afname, terug, d
 
 
-def plan(soc0, uren, prijs, last, pv, vast_tot=None, auto=True):
+def plan(soc0, uren, prijs, last, pv, vast_tot=None, auto=True, geschat=frozenset()):
     n = len(uren)
     niveaus = int(round(CAP / STAP)) + 1
     idx = lambda s: min(niveaus - 1, max(0, int(round(s / STAP))))
@@ -179,6 +205,8 @@ def plan(soc0, uren, prijs, last, pv, vast_tot=None, auto=True):
             mogelijk = ("houden", "laden")
         else:
             mogelijk = ("normaal", "houden", "laden")
+        if t in geschat:  # op een geschatte prijs nooit van het net laden
+            mogelijk = tuple(a for a in mogelijk if a != "laden")
         for s in range(niveaus):
             beste = None
             for actie in mogelijk:
@@ -275,6 +303,7 @@ def main():
     elif not droog and not any(t.date() == morgen and t.hour == 23 for t in prijs):
         print(json.dumps({"status": "prijzen morgen nog niet binnen"}))
         return 2
+    geschat = schatting(c, prijs, start)
     uren = sorted(t for t in prijs if t >= start)
     last = verbruiksprofiel(c, nu)
     pv = pv_profiel(c, uren)
@@ -286,7 +315,7 @@ def main():
     except (TypeError, ValueError):
         soc0 = 0.5 * CAP
 
-    acties, verloop, kosten = plan(soc0, uren, prijs, last, pv, vast_tot, auto)
+    acties, verloop, kosten = plan(soc0, uren, prijs, last, pv, vast_tot, auto, geschat)
     basis = doorrekenen(soc0, uren, ["normaal"] * len(uren), prijs, last, pv)
     kosten = doorrekenen(soc0, uren, acties, prijs, last, pv)
     # alleen de komende 24 uur in vensters; daarna plant de volgende run opnieuw
@@ -301,6 +330,7 @@ def main():
         "soc_start": round(soc0 / CAP * 100),
         "vensters": [f'{v["timestampStartLocal"]}-{v["timestampEndLocal"]} {v["chargingPower"]} W' for v in tf],
         "verwachte_besparing": round(basis - kosten, 2),
+        "geschat_vanaf": min(geschat).isoformat(timespec="minutes") if geschat else None,
         "plan": " ".join(f'{t:%H}{a[0]}{s}' for t, a, s in zip(uren, acties, verloop)),
     }
     if droog:
