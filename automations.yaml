@@ -2869,11 +2869,11 @@
   mode: single
 - id: voortuin_buitenlamp_donker
   alias: Voortuin buitenlamp alleen als het donker is
-  description: 'Buitenlamp bij de voordeur aan na de burgerlijke schemering (zon
-    6 graden onder de horizon), uit als het weer licht wordt. Tot 23:00 op 100%,
-    daarna en in de ochtend gedimd op 20%. Wordt hij overdag aangezet, dan gaat hij meteen
-    weer uit. Bij een herstart van HA of het terugkomen van de lamp zet hij de
-    juiste stand.'
+  description: Buitenlamp bij de voordeur aan na de burgerlijke schemering (zon 6
+    graden onder de horizon), uit als het weer licht wordt. Tot 23:00 op 100%, daarna
+    en in de ochtend gedimd op 20%. Wordt hij overdag aangezet, dan gaat hij meteen
+    weer uit. Bij een herstart van HA of het terugkomen van de lamp zet hij de juiste
+    stand.
   triggers:
   - trigger: numeric_state
     entity_id: sun.sun
@@ -2912,9 +2912,46 @@
         id: handmatig
       sequence: []
     default:
-      - action: light.turn_on
+    - action: light.turn_on
+      target:
+        entity_id: light.buitenlamp
+      data:
+        brightness_pct: '{{ 20 if nacht else 100 }}'
+  mode: restart
+- id: zolder_kerstverlichting
+  alias: Zolder kerstverlichting
+  description: 'Kerstverlichting voor het zolderraam: aan als het donker is, maar
+    alleen tussen 06:30 en 23:30, zodat hij ''s nachts niet voor niemand brandt. Bij
+    een herstart van HA of het terugkomen van de stekker zet hij de juiste stand.'
+  triggers:
+  - trigger: state
+    entity_id: sun.sun
+    to:
+  - trigger: time
+    at: 06:30:00
+  - trigger: time
+    at: '23:30:00'
+  - trigger: homeassistant
+    event: start
+  - trigger: state
+    entity_id: switch.zolder_kerstverlichting
+    from: unavailable
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: state
+        entity_id: sun.sun
+        state: below_horizon
+      - condition: time
+        after: 06:30:00
+        before: '23:30:00'
+      sequence:
+      - action: switch.turn_on
         target:
-          entity_id: light.buitenlamp
-        data:
-          brightness_pct: '{{ 20 if nacht else 100 }}'
+          entity_id: switch.zolder_kerstverlichting
+    default:
+    - action: switch.turn_off
+      target:
+        entity_id: switch.zolder_kerstverlichting
   mode: restart
