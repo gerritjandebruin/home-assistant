@@ -1,0 +1,27 @@
+# Noodstroom: zware verbruikers afschakelen.
+# Op noodstroom levert de SMA (STP6.0-3SE-40) hooguit 2 kW per fase; meer geeft fout 6603 Overbelasting
+# en dan valt het eiland weg (test 13-12-2026: na 10 s). Bij het wegvallen van het net meldt de omvormer
+# 1302 en staat sensor.sma_status binnen ~5 s op Fault; dan gaan wasmachine en wasdroger uit.
+# Ze gaan niet vanzelf weer aan. Vangnet zonder HA: beide Shelly Plug S starten na een stroomonderbreking
+# in de stand uit (default_state off, ingesteld op de stekker zelf).
+automation:
+  - id: noodstroom_afschakelen
+    alias: Noodstroom - wasmachine en wasdroger uit
+    description: Zet wasmachine en wasdroger uit zodra de omvormer in storing gaat (net weg, backup). Zie packages/noodstroom.yaml.
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: sensor.sma_status
+        to: Fault
+    actions:
+      - action: switch.turn_off
+        target:
+          entity_id:
+            - switch.wasmachine
+            - switch.wasdroger
+      - action: notify.mobile_app_fairphone_6_gj
+        data:
+          title: Noodstroom
+          message: De omvormer staat in storing (mogelijk noodstroom). Wasmachine en wasdroger zijn uitgezet; zet ze zelf weer aan.
+          data:
+            tag: noodstroom
