@@ -195,6 +195,14 @@ def plan(soc0, uren, prijs, last, pv, vast_tot=None, auto=True, geschat=frozense
     n = len(uren)
     niveaus = int(round(CAP / STAP)) + 1
     idx = lambda s: min(niveaus - 1, max(0, int(round(s / STAP))))
+
+    def waarde(kosten, s):
+        # lineair interpoleren tussen de roosterpunten; afronden naar het dichtstbijzijnde punt
+        # liet het plan bij een tussenstand energie "winnen" en zo onterecht ontladen
+        x = min(niveaus - 1.0, max(0.0, s / STAP))
+        i = min(niveaus - 2, int(x))
+        f = x - i
+        return kosten[i] * (1 - f) + kosten[i + 1] * f
     # drempel en eindwaarde alleen op bekende prijzen: de schatting min de marge zou bewaren te goedkoop maken
     bekend = [t for t in uren if t not in geschat] or uren
     p_min = min(prijs[t] for t in bekend)
@@ -219,7 +227,7 @@ def plan(soc0, uren, prijs, last, pv, vast_tot=None, auto=True, geschat=frozense
             beste = None
             for actie in mogelijk:
                 s2, af, terug, d = stap(s * STAP, actie, last[t.hour], pv[t])
-                c = af * prijs[t] - terug * terugleverwaarde(t, prijs[t]) + d * straf + kosten[idx(s2)]
+                c = af * prijs[t] - terug * terugleverwaarde(t, prijs[t]) + d * straf + waarde(kosten, s2)
                 if actie != "normaal":
                     c += VENSTER_KOSTEN
                 if beste is None or c < beste[0] - 1e-9:
