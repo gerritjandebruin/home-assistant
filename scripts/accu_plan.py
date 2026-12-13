@@ -22,7 +22,7 @@ die er zijn).
 Met --vol laadt het de komende 24 uur van het net tot de accu vol is (knop Volladen in HA); de
 automation plant opnieuw zodra hij op 100 % staat.
 
-Gebruik: accu_plan.py [--droog] [--forceer] [--vol] [--vast-tot=ISO] [--auto=aan|uit] VAN PRIJZEN  (begintijd ISO, kommalijst all-in-prijzen)
+Gebruik: accu_plan.py [--droog] [--forceer] [--vol] [--vast-tot=ISO] [--auto=aan|uit] [--soc=PROCENT] VAN PRIJZEN  (begintijd ISO, kommalijst all-in-prijzen)
 Uitvoer: één regel JSON. Exitcode 0 = geschreven of al gedaan vandaag, 2 = prijzen voor
 morgen nog niet binnen, 1 = fout.
 """
@@ -317,11 +317,20 @@ def main():
     pv = pv_profiel(c, uren)
 
     h = {"Authorization": "Bearer " + sma_portal.token()}
-    soc, _ = db_state(c, "sensor.sma_battery_soc_total")  # lokale SMA-integratie
-    try:
-        soc0 = float(soc) / 100 * CAP
-    except (TypeError, ValueError):
-        soc0 = 0.5 * CAP
+    # laadtoestand: eerst --soc= uit HA (live), anders de laatste waarde in de database; zonder
+    # bruikbare laadtoestand niet plannen (bv. net na een herstart van de omvormer)
+    soc0 = None
+    kandidaten = [x.split("=", 1)[1] for x in sys.argv[1:] if x.startswith("--soc=")]
+    kandidaten.append(db_state(c, "sensor.sma_battery_soc_total")[0])
+    for soc in kandidaten:
+        try:
+            soc0 = float(soc) / 100 * CAP
+            break
+        except (TypeError, ValueError):
+            continue
+    if soc0 is None:
+        print(json.dumps({"status": "fout", "fout": "geen laadtoestand van de accu"}))
+        return 3
 
     vol = "--vol" in sys.argv
     acties, verloop, kosten = plan(soc0, uren, prijs, last, pv, vast_tot, auto, geschat, vol)

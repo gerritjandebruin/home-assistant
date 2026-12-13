@@ -28,6 +28,7 @@ shell_command:
     {{ extra | default('') }}
     --vast-tot={{ states('input_datetime.thuisaccu_vasthouden_tot') | replace(' ', 'T') }}
     --auto={{ 'uit' if is_state('sensor.peblar_ev_charger_status', 'no_ev_connected') else 'aan' }}
+    --soc={{ states('sensor.thuisaccu_laadtoestand') }}
     {{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices')[0]['from'] | string | replace(' ', 'T') }}
     {{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') | map(attribute='price') | join(',') }}
 
