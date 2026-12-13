@@ -2934,7 +2934,7 @@
   - trigger: homeassistant
     event: start
   - trigger: state
-    entity_id: switch.zolder_kerstverlichting
+    entity_id: light.zolder_kerstverlichting
     from: unavailable
   conditions: []
   actions:
@@ -2947,11 +2947,11 @@
         after: 06:30:00
         before: '23:30:00'
       sequence:
-      - action: switch.turn_on
+      - action: light.turn_on
         target:
-          entity_id: switch.zolder_kerstverlichting
+          entity_id: light.zolder_kerstverlichting
     default:
-    - action: switch.turn_off
+    - action: light.turn_off
       target:
-        entity_id: switch.zolder_kerstverlichting
+        entity_id: light.zolder_kerstverlichting
   mode: restart
