@@ -3,7 +3,7 @@
 # en dan valt het eiland weg (test 13-12-2026: na 10 s). Bij het wegvallen van het net meldt de omvormer
 # 1302 en staat sensor.sma_status binnen ~5 s op Fault; dan gaan de zware verbruikers uit: laadpaal,
 # Quooker, vaatwasser, wasmachine en airco (fase 1), oven, wasdroger en badkamerverwarming (fase 2) en de
-# magnetron. Cv, koelkasten en serverkast blijven bewust aan. Ze gaan niet vanzelf weer aan. Vangnet zonder HA: beide Shelly Plug S starten na een stroomonderbreking
+# magnetron, en de buitenlamp. Cv, koelkasten en serverkast blijven bewust aan. Ze gaan niet vanzelf weer aan, behalve de buitenlamp: die zet zijn eigen automation bij het volgende schakelmoment (schemering, 23:00) weer aan. Vangnet zonder HA: beide Shelly Plug S starten na een stroomonderbreking
 # in de stand uit (default_state off, ingesteld op de stekker zelf).
 automation:
   - id: noodstroom_afschakelen
@@ -26,12 +26,15 @@ automation:
             - switch.magnetron
             - switch.badkamer_schakelaar_links_verwarming
             - switch.peblar_ev_charger_opladen
+      - action: light.turn_off
+        target:
+          entity_id: light.buitenlamp
       - action: climate.turn_off
         target:
           entity_id: climate.airconditioner
       - action: notify.mobile_app_fairphone_6_gj
         data:
           title: Noodstroom
-          message: De omvormer staat in storing (mogelijk noodstroom). Laadpaal, Quooker, vaatwasser, was, oven, magnetron, badkamerverwarming en airco zijn uitgezet; zet ze zelf weer aan.
+          message: De omvormer staat in storing (mogelijk noodstroom). Laadpaal, Quooker, vaatwasser, was, oven, magnetron, badkamerverwarming, airco en buitenlamp zijn uitgezet; zet ze zelf weer aan (de buitenlamp gaat bij het volgende schakelmoment vanzelf weer aan).
           data:
             tag: noodstroom
