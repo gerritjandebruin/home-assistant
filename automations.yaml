@@ -2838,3 +2838,32 @@
       target:
         entity_id: switch.fietsenstalling_kerstverlichting
   mode: restart
+- id: '1797019371387'
+  alias: Netfrequentie waarschuwing
+  description: 'Melding als de netfrequentie (gemeten door de SMA-omvormer) langer
+    dan een minuut buiten 49,8–50,2 Hz zit: dan is alle primaire reserve van het Europese
+    net ingezet, wat maar een paar keer per jaar gebeurt. Bij noodstroom maakt de
+    SMA zelf de frequentie.'
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.sma_metering_frequency
+    below: 49.8
+    for:
+      minutes: 1
+    id: melding
+  - trigger: numeric_state
+    entity_id: sensor.sma_metering_frequency
+    above: 50.2
+    for:
+      minutes: 1
+    id: melding
+  conditions: []
+  actions:
+  - action: notify.mobile_app_fairphone_6_gj
+    data:
+      title: ⚠️ Netfrequentie
+      message: De netfrequentie is al een minuut {{ states('sensor.sma_metering_frequency')
+        }} Hz (normaal 49,8–50,2 Hz).
+      data:
+        tag: netfrequentie
+  mode: single
