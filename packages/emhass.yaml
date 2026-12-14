@@ -1,0 +1,38 @@
+# EMHASS (add-on 5b918bf2_emhass) in schaduwmodus naast het accuplan: rekent elk uur met dezelfde
+# invoer als scripts/accu_plan.py (zie scripts/emhass_schaduw.py) en publiceert sensor.p_batt_forecast,
+# sensor.soc_batt_forecast, sensor.p_pv_forecast enz. Het stuurt niets: de accu volgt alleen het accuplan.
+# Configuratie van EMHASS zelf: /addon_configs/5b918bf2_emhass/config.json; API-token in secrets.yaml.
+shell_command:
+  emhass_schaduw: >-
+    python3 /config/scripts/emhass_schaduw.py
+    --vast-tot={{ states('input_datetime.thuisaccu_vasthouden_tot') | replace(' ', 'T') }}
+    --auto={{ 'uit' if is_state('sensor.peblar_ev_charger_status', 'no_ev_connected') else 'aan' }}
+    --soc={{ states('sensor.thuisaccu_laadtoestand') }}
+    {{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices')[0]['from'] | string | replace(' ', 'T') }}
+    {{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') | map(attribute='price') | join(',') }}
+
+automation:
+  - id: emhass_schaduw
+    alias: EMHASS - schaduwplan
+    description: Laat EMHASS elk uur een accuplan rekenen naast het eigen accuplan, zonder te sturen. Zie packages/emhass.yaml.
+    mode: single
+    triggers:
+      - trigger: time_pattern
+        minutes: 5
+    conditions:
+      - condition: template
+        value_template: "{{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') | count > 0 }}"
+      - condition: template
+        value_template: "{{ states('sensor.thuisaccu_laadtoestand') | is_number }}"
+    actions:
+      - action: shell_command.emhass_schaduw
+        response_variable: uitvoer
+      - if:
+          - condition: template
+            value_template: "{{ uitvoer.returncode != 0 }}"
+        then:
+          - action: system_log.write
+            data:
+              logger: emhass_schaduw
+              level: warning
+              message: "EMHASS-schaduwplan mislukt: {{ uitvoer.stdout }}"
