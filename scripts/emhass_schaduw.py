@@ -7,6 +7,9 @@ ontladen in de Tesla-uren en tot "vasthouden tot", en de waarde van wat er aan h
 zit. Alleen de zon haalt EMHASS zelf bij Forecast.Solar, per uur en per dakvlak. Rekent alleen met
 bekende prijzen, niet met de NED-schatting.
 
+Anders dan het accuplan rekent het per kwartier, met de kwartierprijzen van Frank; het verbruik is
+per uur, gelijk over de vier kwartieren.
+
 Gebruik: emhass_schaduw.py [--vast-tot=ISO] [--auto=aan|uit] [--soc=PROCENT] VAN PRIJZEN
 Uitvoer: één regel JSON. EMHASS publiceert sensor.p_batt_forecast, sensor.soc_batt_forecast enz.
 """
@@ -23,14 +26,26 @@ import accu_plan as ap  # noqa: E402
 URL = "http://5b918bf2-emhass:5000/action/"
 
 
+def kwartierprijzen(van, csv):
+    """All-in-prijs per kwartier; komen er uurprijzen binnen, dan vier gelijke kwartieren."""
+    t = dt.datetime.fromisoformat(van).astimezone(ap.TZ)
+    waarden = [float(x) for x in csv.split(",") if x]
+    stap = 15 if len(waarden) > 60 else 60
+    out = {}
+    for i, w in enumerate(waarden):
+        for k in range(stap // 15):
+            out[t + dt.timedelta(minutes=stap * i + 15 * k)] = w
+    return out
+
+
 def main():
     args = [x for x in sys.argv[1:] if not x.startswith("--")]
     opties = dict(x[2:].split("=", 1) for x in sys.argv[1:] if x.startswith("--") and "=" in x)
     nu = dt.datetime.now(ap.TZ)
-    start = nu.replace(minute=0, second=0, microsecond=0)
-    prijs = ap.uurprijzen(*args)
-    uren = sorted(t for t in prijs if t >= start)
-    if len(uren) < 6:
+    start = nu.replace(minute=nu.minute - nu.minute % 15, second=0, microsecond=0)
+    prijs = kwartierprijzen(*args)
+    uren = sorted(t for t in prijs if t >= start)  # kwartieren, EMHASS rekent met optimization_time_step 15
+    if len(uren) < 24:
         print(json.dumps({"status": "te weinig prijzen"}))
         return 2
     soc = float(opties["soc"]) / 100
