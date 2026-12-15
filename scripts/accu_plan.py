@@ -61,6 +61,10 @@ DREMPEL = 0.15
 # de Peblar hangt (--auto=aan, de standaard).
 AUTO_UREN = set(range(22, 24)) | set(range(0, 6))
 HORIZON = 48          # uur vooruit vanaf nu, aangevuld met de prijsschatting
+INKOOPVERGOEDING = 0.01815  # €/kWh incl. btw; Frank rekent hem op afname en betaalt hem op teruglevering
+# energiebelasting per kWh incl. btw (schijf 1); 2027 volgens het gecorrigeerde Belastingplan 2027
+ENERGIEBELASTING = {2026: 0.11085, 2027: 0.1065}
+SLIM_TERUGLEVEREN = False  # Frank-dienst: ~15 % bonus op overdag teruggeleverde kWh
 DAGEN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
@@ -156,10 +160,21 @@ def pv_profiel(c, uren):
 
 
 def terugleverwaarde(t, prijs):
-    if t.year < 2027:  # saldering: teruglevering is de all-in-prijs waard, min de terugleverkosten
-        return prijs - 0.035
-    # na de saldering: ongeveer de marktprijs (all-in zonder btw, energiebelasting en opslag)
-    return max(0.0, prijs / 1.21 - 0.1108 - 0.0182) - 0.035
+    """Wat een teruggeleverde kWh oplevert, uit de all-in-prijs van dat moment.
+
+    Frank betaalt voor teruglevering de marktprijs plus de inkoopvergoeding (0,01815 €/kWh), en
+    rekent geen terugleverkosten. All-in = marktprijs x 1,21 + inkoopvergoeding + energiebelasting
+    (incl. btw). Tot en met 2026 saldeert de teruglevering ook energiebelasting en btw weg, dus is
+    hij de all-in-prijs waard. Daarna alleen de kale marktprijs plus de inkoopvergoeding; die kan
+    negatief zijn. Met Slim Terugleveren komt er overdag ~15 % bovenop een positieve marktprijs.
+    """
+    if t.year < 2027:
+        return prijs
+    eb = ENERGIEBELASTING.get(t.year, ENERGIEBELASTING[max(ENERGIEBELASTING)])
+    markt = (prijs - INKOOPVERGOEDING - eb) / 1.21
+    if SLIM_TERUGLEVEREN and markt > 0 and 8 <= t.hour < 17:
+        markt *= 1.15
+    return markt + INKOOPVERGOEDING
 
 
 def eindwaarde(prijs, uren):
