@@ -31,23 +31,23 @@ automation:
         entity_id: sensor.peblar_ev_charger_sessie_energie
         below: 3
       - condition: state
-        entity_id: select.peblar_business_ev_laadmodus
+        entity_id: select.frank_energie_laadpaal_ev_laadmodus
         state: smart_charging
       - condition: template
         value_template: >
           {% set doel = (states('sensor.fietsenstalling_tesla_battery') | float // 5 * 5) | int %}
-          {{ doel != states('number.peblar_business_startniveau_batterij') | float(-1) | int }}
+          {{ doel != states('number.frank_energie_laadpaal_startniveau_batterij') | float(-1) | int }}
     actions:
       - variables:
-          oud: "{{ states('number.peblar_business_startniveau_batterij') }}"
+          oud: "{{ states('number.frank_energie_laadpaal_startniveau_batterij') }}"
           doel: "{{ (states('sensor.fietsenstalling_tesla_battery') | float // 5 * 5) | int }}"
       - action: number.set_value
         target:
-          entity_id: number.peblar_business_startniveau_batterij
+          entity_id: number.frank_energie_laadpaal_startniveau_batterij
         data:
           value: "{{ doel }}"
       - action: logbook.log
         data:
           name: Frank Slim Laden
           message: "Startniveau van {{ oud | int(0) }} % naar {{ doel }} % (Tesla meldt {{ states('sensor.fietsenstalling_tesla_battery') }} %)"
-          entity_id: number.peblar_business_startniveau_batterij
+          entity_id: number.frank_energie_laadpaal_startniveau_batterij
