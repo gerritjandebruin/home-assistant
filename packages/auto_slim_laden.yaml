@@ -51,3 +51,67 @@ automation:
           name: Frank Slim Laden
           message: "Startniveau van {{ oud | int(0) }} % naar {{ doel }} % (Tesla meldt {{ states('sensor.fietsenstalling_tesla_battery') }} %)"
           entity_id: number.frank_energie_laadpaal_startniveau_batterij
+
+  # Frank Slim Laden pauzeert via de Peblar en geeft later weer stroom. Meestal pakt de Tesla dat
+  # zelf op, maar na een lange pauze slaapt hij soms door: de Peblar biedt stroom aan en blijft op
+  # "suspended" staan (17 december 2026: van 20:43 tot iemand om 21:03 in de Tesla-app op laden
+  # drukte). Deze automation maakt de auto dan via de BLE-module wakker en stuurt "laden starten".
+  # Alleen als de Peblar zelf niet beperkt wordt (bron = installation_limit, dus Frank laat laden
+  # toe) en de auto onder zijn laadlimiet zit. Hooguit eens per kwartier, zodat een auto die niet
+  # wil laden niet steeds gewekt wordt.
+  - id: tesla_laden_starten_als_peblar_stroom_geeft
+    alias: Auto - Tesla laden starten als de Peblar stroom geeft
+    description: Wekt de Tesla en start het laden als de Peblar stroom aanbiedt maar de auto blijft slapen. Zie packages/auto_slim_laden.yaml.
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: sensor.peblar_ev_charger_status
+        to: suspended
+        for: "00:03:00"
+      - trigger: state
+        entity_id: sensor.peblar_ev_charger_bron_van_stroombeperking
+        to: installation_limit
+        for: "00:03:00"
+    conditions:
+      - condition: state
+        entity_id: sensor.peblar_ev_charger_status
+        state: suspended
+        for: "00:03:00"
+      - condition: state
+        entity_id: sensor.peblar_ev_charger_bron_van_stroombeperking
+        state: installation_limit
+        for: "00:03:00"
+      - condition: state
+        entity_id: binary_sensor.fietsenstalling_tesla_in_bereik
+        state: "on"
+      - condition: template
+        value_template: >
+          {{ states('sensor.fietsenstalling_tesla_charging') not in ['Charging', 'Starting', 'Complete'] }}
+      - condition: template
+        value_template: >
+          {{ has_value('sensor.fietsenstalling_tesla_battery')
+             and states('sensor.fietsenstalling_tesla_battery') | float
+                 < states('number.fietsenstalling_tesla_charging_limit') | float(100) - 1 }}
+      - condition: template
+        value_template: >
+          {% set vorige = state_attr(this.entity_id, 'last_triggered') %}
+          {{ vorige is none or now() - vorige > timedelta(minutes=15) }}
+    actions:
+      - action: logbook.log
+        data:
+          name: Tesla
+          message: >
+            Peblar geeft stroom maar de auto laadt niet ({{ states('sensor.fietsenstalling_tesla_charging') }},
+            {{ states('sensor.fietsenstalling_tesla_battery') }} %): wekken en laden starten
+          entity_id: switch.fietsenstalling_tesla_charger
+      - action: button.press
+        target:
+          entity_id: button.fietsenstalling_tesla_wake_up
+      - wait_template: "{{ is_state('binary_sensor.fietsenstalling_tesla_asleep', 'off') }}"
+        timeout: "00:01:00"
+        continue_on_timeout: true
+      - delay: "00:00:05"
+      - action: switch.turn_on
+        target:
+          entity_id: switch.fietsenstalling_tesla_charger
