@@ -57,3 +57,4 @@ addons_autoscripts/
 .stroomprijs_frank.json
 inlogs.log
 .inlogs_gezien.json
+.secretview.json
