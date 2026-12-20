@@ -35,16 +35,28 @@ class MysteryshopsPanel extends HTMLElement {
     const eerste = !this._hass;
     this._hass = h;
     if (eerste) { this.bouw(); this.laad(); this.timer = setInterval(() => this.laad(), 60000); return; }
+    // Tijdens een herstart: opnieuw laden zodra Home Assistant weer draait.
+    const st = h.config && h.config.state;
+    if (st !== this.haState) { this.haState = st; if (st === "RUNNING" && this.wacht) { this.laad(); return; } }
     const sv = h.states[SV];
     const key = sv ? sv.last_updated : null;
     const lijst = h.states[LIJST]; const lk = lijst ? lijst.last_updated : null;
     if (key !== this.svKey || lk !== this.lijstKey) { this.svKey = key; this.lijstKey = lk; this.laad(); }
   }
   set narrow(n) { this._narrow = n; }
-  disconnectedCallback() { clearInterval(this.timer); }
+  disconnectedCallback() { clearInterval(this.timer); clearTimeout(this.retry); }
+
+  // Home Assistant is (nog) niet klaar: placeholder tonen en over 5 seconden opnieuw proberen.
+  wachtEven() {
+    this.wacht = true;
+    clearTimeout(this.retry);
+    this.retry = setTimeout(() => this.laad(), 5000);
+  }
 
   async laad() {
     if (!this._hass || this.busy) return;
+    const st = this._hass.config && this._hass.config.state;
+    if (st && st !== "RUNNING") { this.wachtEven(); this.render(); return; }
     this.busy = true;
     try {
       const [a, f] = await Promise.all([
@@ -56,8 +68,12 @@ class MysteryshopsPanel extends HTMLElement {
       const fd = leesBeschrijving(this.filterItem && this.filterItem.description);
       this.filters = { plaatsen: lijstje(fd.plaatsen), wel: lijstje(fd.wel), niet: lijstje(fd.niet), min: +fd.min || 0 };
       if (!this.vulde) { this.vulFilters(); this.vulde = true; }
-      this.fout = "";
-    } catch (e) { this.fout = "Laden lukte niet: " + (e.message || e); }
+      this.fout = ""; this.wacht = false; this.geladen = true; this.pogingen = 0; clearTimeout(this.retry);
+    } catch (e) {
+      // Tijdens het opstarten kent HA de takenlijsten nog niet ("Unknown command" e.d.).
+      this.pogingen = (this.pogingen || 0) + 1; this.laatsteFout = e.message || String(e);
+      this.wachtEven();
+    }
     this.busy = false;
     this.render();
   }
@@ -128,10 +144,22 @@ textarea{width:100%}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:0 24px}
 .hint{color:var(--secondary-text-color);font-size:13px;margin:2px 0}
 .fout{color:var(--error-color);padding-top:10px}
+#wacht{display:none;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:80px 16px;color:var(--secondary-text-color)}
+#wacht h2{color:var(--primary-text-color);font-size:22px;font-weight:500;margin:0}
+#wacht p{margin:0;max-width:420px}
+.spin{width:44px;height:44px;border-radius:50%;border:4px solid var(--divider-color);border-top-color:var(--primary-color);animation:draai 1s linear infinite}
+@keyframes draai{to{transform:rotate(360deg)}}
+:host(.wacht) #wacht{display:flex}
+:host(.wacht) .figs,:host(.wacht) #inhoud{display:none}
+#melding{display:none;padding:10px 14px;margin-top:12px;border-radius:10px;background:var(--secondary-background-color);color:var(--secondary-text-color);font-size:14px}
+:host(.ververs) #melding{display:block}
 </style>
 <header><div class="top"><ha-menu-button></ha-menu-button><h1>Mysteryshops</h1></div>
 <div class="figs"><div><b id="fPas">–</b>passend en open</div><div><b id="fOpen">–</b>open in totaal</div><div><b id="fSv">–</b>Secret View bijgewerkt</div></div></header>
 <main>
+<div id="wacht"><div class="spin"></div><h2 id="wachtTitel">Laden…</h2><p id="wachtTekst" hidden>De mysteryshops verschijnen vanzelf zodra Home Assistant klaar is. Je hoeft niets te doen.</p></div>
+<div id="inhoud">
+<div id="melding">Home Assistant start opnieuw op. Je ziet de laatst geladen gegevens; ze worden vanzelf ververst.</div>
 <nav><button data-v="pas" aria-pressed="true">Passend</button><button data-v="open" aria-pressed="false">Alles open</button><button data-v="old" aria-pressed="false">Verlopen</button><button data-v="hid" aria-pressed="false">Verborgen</button>
 <input type="search" id="q" placeholder="Zoek op plaats, klant of bureau"></nav>
 <div class="chips" id="chips"></div><div class="chips" id="kchips"></div>
@@ -142,8 +170,10 @@ textarea{width:100%}
 <div><label for="wel">Soort shop: voorkeur</label><textarea id="wel" rows="3"></textarea><label for="niet">Soort shop: niet</label><textarea id="niet" rows="3"></textarea></div></div>
 <label for="minv">Minimale vergoeding in euro (0 = maakt niet uit)</label><input type="number" id="minv" min="0" step="1" style="max-width:140px">
 <div class="row"><button id="save">Filters opslaan</button><span id="msg" class="meta"></span></div></section>
+</div>
 </main>`;
     const r = this.shadowRoot, $ = (i) => r.getElementById(i);
+    this.classList.add("wacht");
     r.querySelector("ha-menu-button").hass = this._hass;
     r.querySelector("ha-menu-button").narrow = this._narrow;
     r.querySelector("nav").addEventListener("click", (e) => { const b = e.target.closest("button[data-v]"); if (!b) return; this.view = b.dataset.v; r.querySelectorAll("nav button").forEach((x) => x.setAttribute("aria-pressed", x === b)); this.render(); });
@@ -191,6 +221,17 @@ textarea{width:100%}
 
   render() {
     const r = this.shadowRoot; if (!r || !this._hass) return;
+    // Nog nooit geladen en HA niet klaar: alleen de placeholder. Wel eerder geladen: oude gegevens met een melding.
+    this.classList.toggle("wacht", !this.geladen);
+    this.classList.toggle("ververs", !!this.wacht && !!this.geladen);
+    $("wachtTitel").textContent = this.wacht ? "Home Assistant start op" : "Laden…";
+    $("wachtTekst").hidden = !this.wacht;
+    // Draait HA al ruim een minuut en lukt het nog steeds niet, dan is er iets anders mis: toon de fout.
+    const draait = this._hass.config && this._hass.config.state === "RUNNING";
+    $("wachtTekst").textContent = draait && this.pogingen > 12
+      ? "Laden lukt nog niet (" + this.laatsteFout + "). Ik blijf het elke 5 seconden proberen."
+      : "De mysteryshops verschijnen vanzelf zodra Home Assistant klaar is. Je hoeft niets te doen.";
+    if (!this.geladen) return;
     const $ = (i) => r.getElementById(i);
     const t = vandaag(), oud = (s) => s.deadline && s.deadline < t;
     const alle = this.shops();
