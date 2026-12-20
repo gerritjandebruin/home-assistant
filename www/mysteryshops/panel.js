@@ -12,9 +12,9 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const okUrl = (u) => typeof u === "string" && u.startsWith("https://");
 const isoDag = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const plusDagen = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return isoDag(d); };
-// Periode [begin, eind] voor de datumknoppen; "deze week" loopt van vandaag t/m zondag.
+// Periode [begin, eind] voor de datumknoppen; "deze week" = vandaag en de 6 dagen erna.
 const periode = (w) => w === "vandaag" ? [plusDagen(0), plusDagen(0)] : w === "morgen" ? [plusDagen(1), plusDagen(1)]
-  : w === "week" ? [plusDagen(0), plusDagen((7 - new Date().getDay()) % 7)] : null;
+  : w === "week" ? [plusDagen(0), plusDagen(6)] : null;
 const vandaag = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const dm = (d) => { if (!d) return ""; const [, m, dd] = String(d).slice(0, 10).split("-"); return `${+dd}-${+m}`; };
 const lijstje = (t) => String(t || "").split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
