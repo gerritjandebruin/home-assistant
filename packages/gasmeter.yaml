@@ -26,3 +26,24 @@ automation:
       - action: switch.turn_on
         target:
           entity_id: switch.shellycamera_6ca61367b9dd_privacy
+
+# Gasprijs voor het Energy-dashboard: variabel leveringstarief plus energiebelasting per m³, incl. btw,
+# zonder vaste leverings- en netbeheerkosten per dag. Bron: tabblad Gastarieven in "energie en laden.xlsx".
+# Energiedirect wijzigt variabele tarieven per kwartaal; voeg dan een periode toe.
+template:
+  - sensor:
+      - name: Gasprijs
+        unique_id: gasprijs_energiedirect
+        unit_of_measurement: EUR/m³
+        icon: mdi:fire
+        state: >
+          {% set periodes = [
+            ("2026-07-01", 0.65217, 0.7268),
+            ("2026-10-01", 0.7604, 0.7268),
+            ("2027-01-01", 1.14605, 0.7268),
+          ] %}
+          {% set ns = namespace(prijs=none) %}
+          {% for van, levering, eb in periodes if now().date() >= as_datetime(van).date() %}
+            {% set ns.prijs = levering + eb %}
+          {% endfor %}
+          {{ ns.prijs | round(5) if ns.prijs is not none else none }}
