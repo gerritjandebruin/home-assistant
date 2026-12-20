@@ -1,0 +1,28 @@
+# Gasmeter uitlezen met de add-on Gasmeterlezer (addons/gasmeter_reader): de Shelly Camera staat normaal
+# in privacymodus en gaat alleen open voor een lezing. Stookseizoen (oktober t/m april) elk heel uur,
+# daarbuiten vier keer per dag. De add-on publiceert sensor.gasmeter_stand alleen als de lezing plausibel is;
+# sensor.gasmeter_status zegt waarom niet.
+automation:
+  - id: gasmeter_lezen
+    alias: Gasmeter - stand lezen
+    description: Zet de privacymodus van de Shelly Camera even uit en laat de add-on Gasmeterlezer de meter lezen. Zie packages/gasmeter.yaml.
+    mode: single
+    triggers:
+      - trigger: time_pattern
+        minutes: 0
+    conditions:
+      - condition: template
+        value_template: "{{ now().month >= 10 or now().month <= 4 or now().hour in [6, 12, 18, 23] }}"
+    actions:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.shellycamera_6ca61367b9dd_privacy
+      - delay: 10
+      - action: mqtt.publish
+        data:
+          topic: gasmeter/trigger
+          payload: automation
+      - delay: 30
+      - action: switch.turn_on
+        target:
+          entity_id: switch.shellycamera_6ca61367b9dd_privacy

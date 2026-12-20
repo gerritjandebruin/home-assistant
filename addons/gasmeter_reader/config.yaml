@@ -1,0 +1,29 @@
+name: Gasmeterlezer
+version: "1.0.0"
+slug: gasmeter_reader
+description: Leest de cijferrollen van de gasmeter via de Shelly Camera met een klein neuraal netwerk (AI-on-the-edge-modellen) en publiceert de stand via MQTT.
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+services:
+  - mqtt:need
+map:
+  - share:rw
+  - homeassistant_config:ro
+options:
+  rtsp_url: rtsp://192.168.1.142:554/stream/0
+  roi_file: /homeassistant/addons/gasmeter_reader/rois.yaml
+  frames: 3
+  min_confidence: 0.4
+  max_m3_per_hour: 3.0
+  startwaarde: 30316
+schema:
+  rtsp_url: str
+  roi_file: str
+  frames: int(1,9)
+  min_confidence: float(0,1)
+  max_m3_per_hour: float(0,)
+  startwaarde: float(0,)

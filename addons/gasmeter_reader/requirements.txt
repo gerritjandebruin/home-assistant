@@ -1,0 +1,6 @@
+ai-edge-litert==2.5.0
+numpy<3
+opencv-python-headless<6
+pyyaml<7
+paho-mqtt>=2,<3
+requests<3
