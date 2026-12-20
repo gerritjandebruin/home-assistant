@@ -228,6 +228,7 @@ textarea{width:100%}
 
   render() {
     const r = this.shadowRoot; if (!r || !this._hass) return;
+    const $ = (i) => r.getElementById(i);
     // Nog nooit geladen en HA niet klaar: alleen de placeholder. Wel eerder geladen: oude gegevens met een melding.
     this.classList.toggle("wacht", !this.geladen);
     this.classList.toggle("ververs", !!this.wacht && !!this.geladen);
@@ -239,7 +240,6 @@ textarea{width:100%}
       ? "Laden lukt nog niet (" + this.laatsteFout + "). Ik blijf het elke 5 seconden proberen."
       : "De mysteryshops verschijnen vanzelf zodra Home Assistant klaar is. Je hoeft niets te doen.";
     if (!this.geladen) return;
-    const $ = (i) => r.getElementById(i);
     const t = vandaag(), oud = (s) => s.deadline && s.deadline < t;
     const alle = this.shops();
     const open = alle.filter((s) => !s.verborgen && !oud(s));
