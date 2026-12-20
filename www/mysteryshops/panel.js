@@ -10,6 +10,11 @@ const SV = "sensor.secret_view_opdrachten";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const okUrl = (u) => typeof u === "string" && u.startsWith("https://");
+const isoDag = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const plusDagen = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return isoDag(d); };
+// Periode [begin, eind] voor de datumknoppen; "deze week" loopt van vandaag t/m zondag.
+const periode = (w) => w === "vandaag" ? [plusDagen(0), plusDagen(0)] : w === "morgen" ? [plusDagen(1), plusDagen(1)]
+  : w === "week" ? [plusDagen(0), plusDagen((7 - new Date().getDay()) % 7)] : null;
 const vandaag = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const dm = (d) => { if (!d) return ""; const [, m, dd] = String(d).slice(0, 10).split("-"); return `${+dd}-${+m}`; };
 const lijstje = (t) => String(t || "").split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
@@ -27,7 +32,7 @@ class MysteryshopsPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this.view = "pas"; this.bureau = ""; this.klant = ""; this.q = "";
+    this.view = "pas"; this.wanneer = ""; this.bureau = ""; this.klant = ""; this.q = "";
     this.items = []; this.filters = null; this.filterItem = null; this.svKey = null; this.busy = false;
   }
 
@@ -162,6 +167,7 @@ textarea{width:100%}
 <div id="melding">Home Assistant start opnieuw op. Je ziet de laatst geladen gegevens; ze worden vanzelf ververst.</div>
 <nav><button data-v="pas" aria-pressed="true">Passend</button><button data-v="open" aria-pressed="false">Alles open</button><button data-v="old" aria-pressed="false">Verlopen</button><button data-v="hid" aria-pressed="false">Verborgen</button>
 <input type="search" id="q" placeholder="Zoek op plaats, klant of bureau"></nav>
+<div class="chips" id="dchips"><button data-w="" aria-pressed="true">Elke dag</button><button data-w="vandaag" aria-pressed="false">Vandaag</button><button data-w="morgen" aria-pressed="false">Morgen</button><button data-w="week" aria-pressed="false">Deze week</button></div>
 <div class="chips" id="chips"></div><div class="chips" id="kchips"></div>
 <div class="fout" id="fout"></div>
 <div id="list"><p class="leeg">Laden…</p></div>
@@ -177,6 +183,7 @@ textarea{width:100%}
     r.querySelector("ha-menu-button").hass = this._hass;
     r.querySelector("ha-menu-button").narrow = this._narrow;
     r.querySelector("nav").addEventListener("click", (e) => { const b = e.target.closest("button[data-v]"); if (!b) return; this.view = b.dataset.v; r.querySelectorAll("nav button").forEach((x) => x.setAttribute("aria-pressed", x === b)); this.render(); });
+    $("dchips").addEventListener("click", (e) => { const b = e.target.closest("button[data-w]"); if (!b) return; this.wanneer = b.dataset.w; r.querySelectorAll("#dchips button").forEach((x) => x.setAttribute("aria-pressed", x === b)); this.render(); });
     $("chips").addEventListener("click", (e) => { const b = e.target.closest("button[data-b]"); if (!b) return; this.bureau = b.dataset.b; this.render(); });
     $("kchips").addEventListener("click", (e) => { const b = e.target.closest("button[data-k]"); if (!b) return; this.klant = b.dataset.k; this.render(); });
     $("q").addEventListener("input", (e) => { this.q = e.target.value.toLowerCase().trim(); this.render(); });
@@ -243,6 +250,9 @@ textarea{width:100%}
     $("fSv").textContent = tijd ? new Date(tijd).toLocaleString("nl-NL", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "–";
     $("fout").textContent = this.fout || (sv && sv.attributes.fout ? "Secret View: " + sv.attributes.fout : "");
     let l = alle.filter((s) => this.view === "hid" ? s.verborgen : !s.verborgen && (this.view === "old" ? oud(s) : !oud(s) && (this.view === "open" || s.past)));
+    // Datumknoppen: de opdracht moet in die periode uitgevoerd mogen worden (van t/m deadline).
+    const p = periode(this.wanneer);
+    if (p) l = l.filter((s) => (!s.van || String(s.van).slice(0, 10) <= p[1]) && (!s.deadline || String(s.deadline).slice(0, 10) >= p[0]));
     const bs = [...new Set(l.map((s) => s.bureau))].sort();
     if (this.bureau && !bs.includes(this.bureau)) this.bureau = "";
     $("chips").innerHTML = ["", ...bs].map((b) => `<button data-b="${esc(b)}" aria-pressed="${b === this.bureau}">${b ? esc(b) : "Alle bureaus"}</button>`).join("");
