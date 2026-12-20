@@ -143,7 +143,7 @@ input[type=search]{flex:1 1 200px;min-height:40px;border-radius:20px}
 .tag.m{background:var(--accent-color,#ff9800);color:#000}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:8px}
 .row .btn,.row button{min-height:36px;font-size:13px}
-.adres{color:var(--primary-color);text-decoration:none}
+.adres{display:block;color:var(--primary-color);text-decoration:none}
 .adres:hover{text-decoration:underline}
 .leeg{padding:30px 0;color:var(--secondary-text-color)}
 section{border-top:1px solid var(--divider-color);padding:20px 0}
