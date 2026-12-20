@@ -99,13 +99,12 @@ def main():
                 "vergoeding": kies(o, "advance", "reward", "budget"),
                 "van": kies(o, "begin", "from", "startDate"),
                 "tot": kies(o, "end", "until", "endDate"),
-                "webshop": o.get("isWebshop"),
                 "url": f"{ORIGIN}/explore/locations/{loc}/visit-type/{vt}" if loc and vt else ORIGIN,
             })
     tmp = UIT + ".tmp"
     with open(tmp, "w") as f:
         json.dump({"tijd": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "aantal": len(uit), "velden": velden or [],
-                   "opdrachten": uit[:80]}, f, ensure_ascii=False)
+                   "opdrachten": uit[:250]}, f, ensure_ascii=False)
     os.replace(tmp, UIT)
     print(f"{len(uit)} opdrachten")
 
