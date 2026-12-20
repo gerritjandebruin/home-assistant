@@ -35,14 +35,19 @@ automation:
               {{ states('sensor.sma_status') not in ['unknown', 'unavailable']
                  and states('sensor.sma_grid_relay_status') not in ['unknown', 'unavailable'] }}
             timeout: "00:05:00"
-          - condition: or
-            conditions:
-              - condition: state
-                entity_id: sensor.sma_status
-                state: Fault
-              - condition: state
-                entity_id: sensor.sma_grid_relay_status
-                state: Open
+          # Let op: een losse condition in een then-blok stopt alleen dat blok, niet de automation.
+          # Daardoor ging tot 20-12-2026 bij elke herstart alles uit en kwam de melding. Daarom stop.
+          - if:
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: sensor.sma_status
+                    state: Fault
+                  - condition: state
+                    entity_id: sensor.sma_grid_relay_status
+                    state: Open
+            then:
+              - stop: Geen storing na herstart
       - action: switch.turn_off
         target:
           entity_id:
