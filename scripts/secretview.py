@@ -87,17 +87,20 @@ def main():
             if sleutel in gezien:
                 continue
             gezien.add(sleutel)
+            cats = o.get("assignmentCategories") or []
+            soort = ", ".join(str(c.get("name") or c.get("title") or "") if isinstance(c, dict) else str(c) for c in cats).strip(", ")
             uit.append({
                 "id": sleutel,
-                "titel": kies(o, "visitTypeName", "visitType.name", "title", "name", "description"),
-                "locatie": kies(o, "locationName", "location.name", "address", "location.address"),
-                "plaats": kies(o, "city", "location.city", "locationCity"),
-                "merk": kies(o, "retailFormulaName", "retailFormula.name", "brand", "retailerName"),
-                "vergoeding": kies(o, "reward", "budget", "shopCredit", "fee", "price", "amount"),
-                "van": kies(o, "from", "startDate", "visitPeriod.from", "periodStart"),
-                "tot": kies(o, "until", "endDate", "visitPeriod.until", "periodEnd", "deadline"),
+                "titel": kies(o, "visitTypeAdvertorialName", "visitTypeName", "title", "name"),
+                "locatie": kies(o, "locationName", "location.name"),
+                "plaats": kies(o, "locationCity", "city", "location.city"),
+                "merk": kies(o, "retailFormulaName", "retailFormula.name"),
+                "soort": soort or None,
+                "vergoeding": kies(o, "advance", "reward", "budget"),
+                "van": kies(o, "begin", "from", "startDate"),
+                "tot": kies(o, "end", "until", "endDate"),
+                "webshop": o.get("isWebshop"),
                 "url": f"{ORIGIN}/explore/locations/{loc}/visit-type/{vt}" if loc and vt else ORIGIN,
-                "zoekpunt": naam,
             })
     tmp = UIT + ".tmp"
     with open(tmp, "w") as f:
