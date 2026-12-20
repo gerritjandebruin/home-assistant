@@ -9,6 +9,8 @@ const FILTERS = "todo.mysteryshop_filters";
 const SV = "sensor.secret_view_opdrachten";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Google Maps-zoeklink: klant + adres + plaats (bij een kale "Utrecht" als adres helpt de klantnaam).
+const kaart = (s) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([s.klant, s.adres, s.plaats].filter(Boolean).join(", "));
 const okUrl = (u) => typeof u === "string" && u.startsWith("https://");
 const isoDag = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const plusDagen = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return isoDag(d); };
@@ -141,6 +143,8 @@ input[type=search]{flex:1 1 200px;min-height:40px;border-radius:20px}
 .tag.m{background:var(--accent-color,#ff9800);color:#000}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:8px}
 .row .btn,.row button{min-height:36px;font-size:13px}
+.adres{color:var(--primary-color);text-decoration:none}
+.adres:hover{text-decoration:underline}
 .leeg{padding:30px 0;color:var(--secondary-text-color)}
 section{border-top:1px solid var(--divider-color);padding:20px 0}
 section h2{font-size:20px;font-weight:500;margin:0 0 8px}
@@ -268,10 +272,10 @@ textarea{width:100%}
 <div>${s.past ? '<span class="tag m">Past bij je filters</span>' : ""}<span class="tag">${esc(s.bureau)}</span></div>
 <h3>${esc(s.plaats || "Onbekende plaats")}</h3>
 <div><b>${esc(s.klant)}</b>${s.soort ? " · " + esc(s.soort) : ""}</div>
-${s.adres ? `<div class="meta">${esc(s.adres)}</div>` : ""}
+${s.adres || s.plaats ? `<a class="meta adres" href="${esc(kaart(s))}" target="_blank" rel="noopener">📍 ${esc(s.adres || s.plaats)}</a>` : ""}
 <div class="meta">${s.deadline ? (s.van ? `${esc(dm(s.van))} t/m ` : "Tot ") + esc(dm(s.deadline)) : "Geen deadline bekend"}${s.vergoeding ? " · " + esc(s.vergoeding) : ""}</div>
 <div class="meta">${esc(s.reden)}</div>
-<div class="row">${okUrl(s.link) ? `<a class="btn" href="${esc(s.link)}" target="_blank" rel="noopener">Opdracht</a>` : ""}${okUrl(s.mail) ? `<a class="btn" href="${esc(s.mail)}" target="_blank" rel="noopener">Mail</a>` : ""}<button data-h="${esc(s.id)}">${s.verborgen ? "Terugzetten" : "Verbergen"}</button></div>
+<div class="row">${okUrl(s.link) ? `<a class="btn" href="${esc(s.link)}" target="_blank" rel="noopener">Opdracht</a>` : ""}${s.adres || s.plaats ? `<a class="btn" href="${esc(kaart(s))}" target="_blank" rel="noopener">Kaart</a>` : ""}${okUrl(s.mail) ? `<a class="btn" href="${esc(s.mail)}" target="_blank" rel="noopener">Mail</a>` : ""}<button data-h="${esc(s.id)}">${s.verborgen ? "Terugzetten" : "Verbergen"}</button></div>
 </article>`).join("") : `<p class="leeg">${this.view === "pas" ? 'Nu geen open opdrachten die bij je filters passen. Kijk bij "Alles open" voor de rest.' : "Niets te zien in deze weergave."}</p>`;
   }
 }

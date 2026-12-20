@@ -11,4 +11,4 @@ panel_custom:
     sidebar_title: Mysteryshops
     sidebar_icon: mdi:store-search
     url_path: mysteryshops
-    module_url: /local/mysteryshops/panel.js?v=3
+    module_url: /local/mysteryshops/panel.js?v=4
