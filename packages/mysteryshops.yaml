@@ -1,0 +1,14 @@
+# Paneel "Mysteryshops" in de zijbalk: alle mysteryshop-opdrachten op één plek, met filters op
+# bureau, klant en "past bij je filters". Code: www/mysteryshops/panel.js.
+# Gegevens: takenlijst todo.mysteryshops (opdrachten uit de bureaumails en Secret View-shops
+# waarover een melding ging; afgevinkt = verborgen), sensor.secret_view_opdrachten
+# (packages/secretview.yaml) en het item "Filters" in todo.mysteryshop_filters.
+# Beide takenlijsten zijn Lokale to-dolijsten (UI). Elk uur leest een geplande taak van Claude de
+# bureaumails, zet nieuwe opdrachten in todo.mysteryshops en stuurt bij passende shops een melding
+# naar notify.mobile_app_fairphone_6_gj.
+panel_custom:
+  - name: mysteryshops-panel
+    sidebar_title: Mysteryshops
+    sidebar_icon: mdi:store-search
+    url_path: mysteryshops
+    module_url: /local/mysteryshops/panel.js?v=1
