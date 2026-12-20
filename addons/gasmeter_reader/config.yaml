@@ -1,5 +1,5 @@
 name: Gasmeterlezer
-version: "1.0.0"
+version: "1.0.2"
 slug: gasmeter_reader
 description: Leest de cijferrollen van de gasmeter via de Shelly Camera met een klein neuraal netwerk (AI-on-the-edge-modellen) en publiceert de stand via MQTT.
 arch:

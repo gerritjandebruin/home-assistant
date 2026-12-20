@@ -4,10 +4,11 @@
 angle: -9
 center: [850, 620]
 digits:
-  # Voorste rol is onder IR te wazig voor het model; dat cijfer komt uit de vorige stand.
+  # Onder IR (gaskast dicht) zijn de voorste drie rollen te wazig: het model leest de 3 van rol 3 als 1.
+  # Die cijfers komen uit de vorige stand; rol 4 en 5 lezen betrouwbaar (overrol na 99 m³ wordt opgevangen).
   - {name: dig1, roi: [505, 576, 36, 80], read: false}
-  - {name: dig2, roi: [594, 582, 56, 76]}
-  - {name: dig3, roi: [694, 578, 40, 76]}
+  - {name: dig2, roi: [594, 582, 56, 76], read: false}
+  - {name: dig3, roi: [694, 578, 40, 76], read: false}
   - {name: dig4, roi: [782, 588, 40, 56]}
   - {name: dig5, roi: [877, 586, 60, 68]}
 # Rode decimalen op witte rollen: onder IR onleesbaar. Met de witte led: vakken invullen en aanzetten.

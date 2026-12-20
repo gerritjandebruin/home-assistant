@@ -13,8 +13,8 @@ Lokale Home Assistant-add-on die de analoge gasmeter (Schlumberger G4) uitleest 
 
 - **Model:** `dig-class100-0180-s2-q.tflite` (100 klassen, rolstand in tiende cijfers). Op de testframes las dit model alle vier leesbare rollen 25 van de 25 keer goed; `dig-cont_0900_s3_q.tflite` haalde de drempel op die beelden meestal niet.
 - **Voorbewerking** zoals AI-on-the-edge: vak schalen naar 20x32, RGB, waarden 0-255. Rollen combineren met dezelfde overgangslogica (`PointerEvalHybridNew`).
-- **Controle:** per lezing 3 frames, meerderheid moet gelijk zijn; een rol met zekerheid onder `min_confidence` maakt de lezing onleesbaar; niet lager dan de vorige geldige stand; niet meer dan `max_m3_per_hour` sinds de vorige (plus 1 m³ resolutie). De vorige stand staat in `/data/state.json`.
-- **Voorste rol:** onder IR te wazig; met `read: false` in `rois.yaml` komt dat cijfer uit de vorige stand (of `startwaarde`), met overloop als de gelezen rollen van 9999 naar 0000 gaan.
+- **Controle:** de add-on wacht tot het beeld niet meer egaal zwart of wit is en de helderheid stabiel is (vlak na het uitzetten van de privacymodus komt eerst zwart, dan overbelicht wit), bewaart 12 s lang twee frames per seconde en leest de 3 scherpste (er zitten wazige frames tussen), meerderheid moet gelijk zijn; een rol met zekerheid onder `min_confidence` maakt de lezing onleesbaar; niet lager dan de vorige geldige stand; niet meer dan `max_m3_per_hour` sinds de vorige (plus 1 m³ resolutie). De vorige stand staat in `/data/state.json`.
+- **Voorste rollen:** met de gaskast dicht (alleen IR) zijn rol 1 tot en met 3 te wazig; het model leest de 3 van rol 3 dan als 1. Met `read: false` in `rois.yaml` komen die cijfers uit de vorige stand (of `startwaarde`), met overloop als de gelezen rollen van 99 naar 00 gaan. Een gat van meer dan 50 m³ tussen twee geldige lezingen gaat dus mis.
 - **Controlebeelden:** `/share/gasmeter/laatste/` met het frame, het rechtgezette beeld met vakken, een uitsnede per rol en `lezing.json`.
 
 ## Configuratie

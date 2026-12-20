@@ -22,6 +22,18 @@ automation:
         data:
           topic: gasmeter/trigger
           payload: automation
+      - delay: 60
+      - action: switch.turn_on
+        target:
+          entity_id: switch.shellycamera_6ca61367b9dd_privacy
+  - id: gasmeter_privacy_na_herstart
+    alias: Gasmeter - privacymodus aan na herstart
+    description: Een herstart tijdens een lezing breekt de lees-automation af terwijl de camera open staat. Zie packages/gasmeter.yaml.
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+    actions:
       - delay: 30
       - action: switch.turn_on
         target:

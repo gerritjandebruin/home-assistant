@@ -1,0 +1,16 @@
+# Changelog
+
+## 1.0.2
+
+- Leest de 3 scherpste frames: de add-on bewaart 12 seconden lang twee frames per seconde, want ook na het bijregelen van de belichting zitten er wazige frames tussen.
+- Rol 2 en 3 komen nu, net als rol 1, uit de vorige stand (`read: false` in `rois.yaml`). Met de gaskast dicht leest het model de 3 van rol 3 als 1. Alleen rol 4 en 5 worden gelezen.
+
+## 1.0.1
+
+- Wacht tot de camera een bruikbaar beeld geeft. Vlak na het uitzetten van de privacymodus is het beeld eerst zwart en dan overbelicht wit, en daardoor waren alle automatische lezingen onleesbaar.
+- Probeert de RTSP-stream tot 30 seconden lang te openen, want na het uitzetten van de privacymodus antwoordt de camera pas na ongeveer 10 seconden.
+- De automation zet de privacymodus pas na 60 seconden weer aan (dat was 30).
+
+## 1.0.0
+
+- Eerste versie: leest de cijferrollen van de gasmeter via de Shelly Camera met het model `dig-class100` van AI-on-the-edge, controleert de lezing (meerderheid van 3 frames, niet lager dan de vorige stand, maximaal 3 m³/u) en publiceert via MQTT.

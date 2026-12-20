@@ -63,27 +63,76 @@ def save_state(state: dict) -> None:
     tmp.replace(STATE)
 
 
-def grab_frames(url: str, n: int) -> list:
+def brightness(frame) -> tuple[float, float]:
+    g = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    return float(g.mean()), float(g.std())
+
+
+def usable(frame) -> bool:
+    """Geen egaal zwart of wit beeld: dat geeft de camera vlak na het uitzetten van de privacymodus."""
+    mean, std = brightness(frame)
+    return std >= 15 and 10 < mean < 245
+
+
+def open_stream(url: str, timeout: float = 30):
+    # Na het uitzetten van de privacymodus duurt het ~10 s voordat de RTSP-server weer antwoordt.
     os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|stimeout;10000000"
-    cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
-    if not cap.isOpened():
-        raise RuntimeError(f"RTSP-stream niet te openen: {url}")
-    frames = []
+    start = time.monotonic()
+    while True:
+        cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
+        if cap.isOpened():
+            return cap
+        cap.release()
+        if time.monotonic() - start > timeout:
+            raise RuntimeError(f"RTSP-stream niet te openen: {url}")
+        time.sleep(1)
+
+
+def grab_frames(url: str, n: int) -> list:
+    """n frames, 1 s uit elkaar, pas als de belichting stabiel is.
+
+    Direct na het openen komt eerst een zwart en dan een overbelicht wit beeld (de camera schakelt
+    naar nachtzicht en de belichting moet nog bijregelen); pas na een paar seconden is het beeld bruikbaar.
+    Daarom wachten tot twee bruikbare frames 1 s na elkaar ongeveer even helder zijn. Ook daarna zitten er
+    nog wazige frames tussen (scherpte een vijfde van normaal), dus 12 s lang elke 0,5 s een frame
+    bewaren en de n scherpste nemen.
+    """
+    cap = open_stream(url)
+    candidates = []  # (scherpte, frame)
     try:
         start = time.monotonic()
-        next_t = start + 1.5  # eerste frames na het openen zijn soms grijs of half
-        while len(frames) < n and time.monotonic() - start < 30:
+        stable_ref = None  # (tijd, helderheid) van het eerste bruikbare frame
+        sample_start = next_t = None
+        while time.monotonic() - start < 45:
             ok, frame = cap.read()
             if not ok:
                 continue
-            if time.monotonic() >= next_t:
-                frames.append(frame)
-                next_t += 1.0
+            now = time.monotonic()
+            if sample_start is None:
+                if not usable(frame):
+                    stable_ref = None
+                    continue
+                mean = brightness(frame)[0]
+                if stable_ref is None or abs(mean - stable_ref[1]) > 5:
+                    stable_ref = (now, mean)
+                    continue
+                if now - stable_ref[0] < 1.0:
+                    continue
+                sample_start = next_t = now
+            if now - sample_start > 12:
+                break
+            if now >= next_t:
+                if usable(frame):
+                    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                    candidates.append((cv2.Laplacian(gray, cv2.CV_64F).var(), frame))
+                next_t += 0.5
     finally:
         cap.release()
-    if not frames:
-        raise RuntimeError("geen frames ontvangen")
-    return frames
+    if not candidates:
+        raise RuntimeError("geen bruikbaar beeld binnen 45 s (zwart of overbelicht)")
+    candidates.sort(key=lambda c: c[0], reverse=True)
+    log.info("scherpte frames: %s", [round(c[0], 1) for c in candidates])
+    return [f for _, f in candidates[:n]]
 
 
 def compose(read_digits: str, cfg: Config, prev: float | None, startwaarde: float) -> float | None:
