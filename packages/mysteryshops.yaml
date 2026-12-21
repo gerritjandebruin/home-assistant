@@ -3,12 +3,77 @@
 # Gegevens: takenlijst todo.mysteryshops (opdrachten uit de bureaumails en Secret View-shops
 # waarover een melding ging; afgevinkt = verborgen), sensor.secret_view_opdrachten
 # (packages/secretview.yaml) en het item "Filters" in todo.mysteryshop_filters.
-# Beide takenlijsten zijn Lokale to-dolijsten (UI). Elk uur leest een geplande taak van Claude de
-# bureaumails, zet nieuwe opdrachten in todo.mysteryshops en stuurt bij passende shops een melding
-# naar notify.mobile_app_fairphone_6_gj.
+# Beide takenlijsten zijn Lokale to-dolijsten (UI). Een geplande taak van Claude leest de
+# bureaumails en Secret View, zet nieuwe opdrachten in todo.mysteryshops en stuurt bij passende
+# shops een melding naar notify.mobile_app_fairphone_6_gj. Die taak draait alleen als HA erom
+# vraagt: via script.mysteryshops_controleren (knop "Nu controleren" in het paneel en de automation
+# hieronder), die de API-trigger van de taak aanroept. Token: secret mysteryshops_bearer
+# ("Bearer sk-ant-oat01-..."), aan te maken op claude.ai/code/routines bij de taak, onder API.
 panel_custom:
   - name: mysteryshops-panel
     sidebar_title: Mysteryshops
     sidebar_icon: mdi:store-search
     url_path: mysteryshops
-    module_url: /local/mysteryshops/panel.js?v=4
+    module_url: /local/mysteryshops/panel.js?v=5
+
+rest_command:
+  mysteryshops_controleren:
+    url: https://api.anthropic.com/v1/claude_code/routines/trig_01YAqRiaQXHkM3txk47tKUBy/fire
+    method: POST
+    headers:
+      Authorization: !secret mysteryshops_bearer
+      anthropic-version: "2023-06-01"
+    content_type: application/json
+    payload: '{"text": {{ ("Aanleiding: " ~ reden) | tojson }}}'
+    timeout: 30
+
+input_datetime:
+  mysteryshops_laatste_verzoek:
+    name: Mysteryshops laatste verzoek
+    has_date: true
+    has_time: true
+    icon: mdi:store-search
+
+script:
+  mysteryshops_controleren:
+    alias: Mysteryshops controleren
+    icon: mdi:store-search
+    description: Laat Claude de bureaumails en Secret View nalopen (max 30 keer per uur).
+    mode: single
+    fields:
+      reden:
+        description: Aanleiding, gaat als context mee.
+        example: knop in het paneel
+    sequence:
+      - action: rest_command.mysteryshops_controleren
+        data:
+          reden: "{{ reden | default('handmatig') }}"
+        response_variable: antwoord
+      - if: "{{ antwoord.status == 200 }}"
+        then:
+          - action: input_datetime.set_datetime
+            target:
+              entity_id: input_datetime.mysteryshops_laatste_verzoek
+            data:
+              timestamp: "{{ now().timestamp() }}"
+        else:
+          - action: persistent_notification.create
+            data:
+              notification_id: mysteryshops_controle
+              title: Mysteryshops controleren lukte niet
+              message: "Claude gaf status {{ antwoord.status }}: {{ antwoord.content | string | truncate(300) }}"
+
+automation:
+  - id: mysteryshops_controle_schema
+    alias: Mysteryshops - controle aanvragen
+    description: >-
+      Vraagt Claude een paar keer per dag de mysteryshop-opdrachten na te lopen. Om 8:10 en 17:10
+      net na het ophalen van Secret View (8:05 en 17:05). Tijden hier aanpassen.
+    mode: single
+    triggers:
+      - trigger: time
+        at: ["08:10:00", "12:10:00", "17:10:00", "21:10:00"]
+    actions:
+      - action: script.mysteryshops_controleren
+        data:
+          reden: schema in Home Assistant

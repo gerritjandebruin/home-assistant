@@ -72,6 +72,8 @@ class MysteryshopsPanel extends HTMLElement {
       ]);
       this.items = a.items || [];
       this.filterItem = (f.items || []).find((i) => i.summary === "Filters") || null;
+      const st = (f.items || []).find((i) => i.summary === "Status");
+      this.laatsteRun = leesBeschrijving(st && st.description).laatsterun || "";
       const fd = leesBeschrijving(this.filterItem && this.filterItem.description);
       this.filters = { plaatsen: lijstje(fd.plaatsen), wel: lijstje(fd.wel), niet: lijstje(fd.niet), min: +fd.min || 0 };
       if (!this.vulde) { this.vulFilters(); this.vulde = true; }
@@ -126,6 +128,9 @@ header{background:var(--app-header-background-color,var(--primary-color));color:
 .top h1{font-size:22px;font-weight:500;margin:0}
 .figs{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:10px}
 .figs b{display:block;font-size:30px;line-height:1.1}
+.acties{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:12px}
+.acties button{background:transparent;color:inherit;border-color:currentColor}
+:host(.wacht) .acties{display:none}
 main{max-width:1240px;margin:0 auto;padding:0 16px 40px}
 nav,.chips{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0 0}
 button,.btn{font:500 14px inherit;font-family:inherit;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
@@ -164,7 +169,8 @@ textarea{width:100%}
 :host(.ververs) #melding{display:block}
 </style>
 <header><div class="top"><ha-menu-button></ha-menu-button><h1>Mysteryshops</h1></div>
-<div class="figs"><div><b id="fPas">–</b>passend en open</div><div><b id="fOpen">–</b>open in totaal</div><div><b id="fSv">–</b>Secret View bijgewerkt</div></div></header>
+<div class="figs"><div><b id="fPas">–</b>passend en open</div><div><b id="fOpen">–</b>open in totaal</div><div><b id="fSv">–</b>Secret View bijgewerkt</div><div><b id="fRun">–</b>mails en meldingen nagelopen</div></div>
+<div class="acties"><button id="nu">Nu controleren</button><span id="nuMsg"></span></div></header>
 <main>
 <div id="wacht"><div class="spin"></div><h2 id="wachtTitel">Laden…</h2><p id="wachtTekst" hidden>De mysteryshops verschijnen vanzelf zodra Home Assistant klaar is. Je hoeft niets te doen.</p></div>
 <div id="inhoud">
@@ -188,6 +194,14 @@ textarea{width:100%}
     r.querySelector("ha-menu-button").narrow = this._narrow;
     r.querySelector("nav").addEventListener("click", (e) => { const b = e.target.closest("button[data-v]"); if (!b) return; this.view = b.dataset.v; r.querySelectorAll("nav button").forEach((x) => x.setAttribute("aria-pressed", x === b)); this.render(); });
     $("dchips").addEventListener("click", (e) => { const b = e.target.closest("button[data-w]"); if (!b) return; this.wanneer = b.dataset.w; r.querySelectorAll("#dchips button").forEach((x) => x.setAttribute("aria-pressed", x === b)); this.render(); });
+    $("nu").addEventListener("click", async () => {
+      const b = $("nu"); b.disabled = true; this.nuBezig = true; $("nuMsg").textContent = "Aanvragen…";
+      try {
+        await this._hass.callService("script", "mysteryshops_controleren", { reden: "knop Nu controleren in het paneel" });
+        $("nuMsg").textContent = "Aangevraagd. Nieuwe opdrachten verschijnen binnen een paar minuten.";
+      } catch (e) { $("nuMsg").textContent = "Aanvragen lukte niet: " + (e.message || e); }
+      this.nuBezig = false; b.disabled = false;
+    });
     $("chips").addEventListener("click", (e) => { const b = e.target.closest("button[data-b]"); if (!b) return; this.bureau = b.dataset.b; this.render(); });
     $("kchips").addEventListener("click", (e) => { const b = e.target.closest("button[data-k]"); if (!b) return; this.klant = b.dataset.k; this.render(); });
     $("q").addEventListener("input", (e) => { this.q = e.target.value.toLowerCase().trim(); this.render(); });
@@ -251,6 +265,13 @@ textarea{width:100%}
     $("fOpen").textContent = open.length;
     const sv = this._hass.states[SV];
     const tijd = sv && sv.attributes.tijd;
+    const kort = (x) => x ? new Date(x).toLocaleString("nl-NL", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "–";
+    $("fRun").textContent = kort(this.laatsteRun);
+    const vz = this._hass.states["input_datetime.mysteryshops_laatste_verzoek"];
+    const vzTijd = vz && vz.attributes.timestamp ? vz.attributes.timestamp * 1000 : 0;
+    if (!this.nuBezig) $("nuMsg").textContent = vzTijd && (!this.laatsteRun || new Date(this.laatsteRun).getTime() < vzTijd)
+      ? "Controle aangevraagd om " + new Date(vzTijd).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" }) + ", resultaat volgt binnen een paar minuten."
+      : "";
     $("fSv").textContent = tijd ? new Date(tijd).toLocaleString("nl-NL", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "–";
     $("fout").textContent = this.fout || (sv && sv.attributes.fout ? "Secret View: " + sv.attributes.fout : "");
     let l = alle.filter((s) => this.view === "hid" ? s.verborgen : !s.verborgen && (this.view === "old" ? oud(s) : !oud(s) && (this.view === "open" || s.past)));
