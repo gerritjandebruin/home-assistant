@@ -1,5 +1,6 @@
-# EMHASS (add-on 5b918bf2_emhass) in schaduwmodus naast het accuplan: rekent elk uur met dezelfde
-# invoer als scripts/accu_plan.py (zie scripts/emhass_schaduw.py) en publiceert sensor.p_batt_forecast,
+# EMHASS (add-on 5b918bf2_emhass) in schaduwmodus naast het accuplan: rekent elk uur om :05, en één keer
+# per dag extra zodra de Frank-prijzen voor morgen binnen zijn (rond 13:20), met dezelfde invoer als
+# scripts/accu_plan.py (zie scripts/emhass_schaduw.py) en publiceert sensor.p_batt_forecast,
 # sensor.soc_batt_forecast, sensor.p_pv_forecast enz. Het stuurt niets: de accu volgt alleen het accuplan.
 # Configuratie van EMHASS zelf: /addon_configs/5b918bf2_emhass/config.json; API-token in secrets.yaml.
 shell_command:
@@ -14,12 +15,25 @@ shell_command:
 automation:
   - id: emhass_schaduw
     alias: EMHASS - schaduwplan
-    description: Laat EMHASS elk uur een accuplan rekenen naast het eigen accuplan, zonder te sturen. Zie packages/emhass.yaml.
-    mode: single
+    description: Laat EMHASS elk uur en zodra de prijzen voor morgen er zijn een accuplan rekenen naast het eigen accuplan, zonder te sturen. Zie packages/emhass.yaml.
+    mode: queued
+    max: 2
     triggers:
       - trigger: time_pattern
         minutes: 5
+      # de prijzen lopen door tot in morgen: niet wachten op het hele uur
+      - trigger: template
+        value_template: >
+          {% set p = state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') or [] %}
+          {{ p | count > 0 and p[-1]['from'] >= today_at('00:00') + timedelta(days=1) }}
+        id: prijzen_morgen
     conditions:
+      # extra run alleen als het laatste plan nog niet tot in morgen loopt (dus niet na een herstart of hapering)
+      - condition: template
+        value_template: >
+          {% set plan = state_attr('sensor.p_batt_forecast', 'battery_scheduled_power') or [] %}
+          {{ trigger.id != 'prijzen_morgen' or plan | count == 0
+             or as_datetime(plan[-1]['date']) < today_at('00:00') + timedelta(days=1) }}
       - condition: template
         value_template: "{{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') | count > 0 }}"
       - condition: template
