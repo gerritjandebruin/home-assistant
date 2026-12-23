@@ -1,16 +1,18 @@
 # Uitsnijvakken voor de gasmeterlezer. Wordt bij elke trigger opnieuw gelezen.
 # Rechtzetten: draaien om center (x, y) met angle graden (negatief = met de klok mee),
 # daarna per rol een vak [x, y, breedte, hoogte] in het rechtgezette 1920x1080-beeld.
-angle: -9
+angle: -11
 center: [850, 620]
 digits:
   # Onder IR (gaskast dicht) zijn de voorste drie rollen te wazig: het model leest de 3 van rol 3 als 1.
   # Die cijfers komen uit de vorige stand; rol 4 en 5 lezen betrouwbaar (overrol na 99 m³ wordt opgevangen).
-  - {name: dig1, roi: [505, 576, 36, 80], read: false}
-  - {name: dig2, roi: [594, 582, 56, 76], read: false}
-  - {name: dig3, roi: [694, 578, 40, 76], read: false}
-  - {name: dig4, roi: [788, 588, 52, 80]}
-  - {name: dig5, roi: [883, 588, 52, 80]}
-# Rode decimalen op witte rollen: onder IR onleesbaar. Met de witte led: vakken invullen en aanzetten.
-decimals_enabled: false
-decimals: []
+  - {name: dig1, roi: [555, 520, 58, 84], read: false}
+  - {name: dig2, roi: [647, 522, 58, 84], read: false}
+  - {name: dig3, roi: [735, 527, 58, 84], read: false}
+  - {name: dig4, roi: [822, 533, 64, 94]}
+  - {name: dig5, roi: [915, 536, 58, 82]}
+# Witte decimalen op rode rollen: alleen met wit licht leesbaar (het vaste lampje), onder IR niet. De eerste
+# is betrouwbaar genoeg, de tweede en derde niet. Een onleesbare decimaal keurt de hele m³ niet af.
+decimals_enabled: true
+decimals:
+  - {name: dec1, roi: [994, 532, 58, 94]}

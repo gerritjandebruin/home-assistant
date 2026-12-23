@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import shutil
 import threading
@@ -50,6 +51,7 @@ def load_options() -> dict:
     opts.setdefault("frames", 3)
     opts.setdefault("min_confidence", 0.4)
     opts.setdefault("max_m3_per_hour", 3.0)
+    opts.setdefault("max_m3_per_dag", 20.0)
     opts.setdefault("startwaarde", 0)
     opts.setdefault("dataset_opslaan", False)
     opts.setdefault("dataset_max_mb", 500)
@@ -138,27 +140,40 @@ def grab_frames(url: str, n: int) -> list:
     return [f for _, f in candidates[:n]]
 
 
-def compose(read_digits: str, cfg: Config, prev: float | None, startwaarde: float) -> float | None:
-    """Volledige stand uit de gelezen rollen; rollen met read: false komen uit de vorige stand."""
-    n_dec = len(cfg.decimals) if cfg.decimals_enabled else 0
-    n_unread = sum(1 for r in cfg.active if not r.read)
-    if n_unread and any(r.read for r in cfg.active[:n_unread]):
+def compose(read_digits: str, decimals: str | None, cfg: Config, prev: float | None, startwaarde: float) -> float | None:
+    """Volledige stand uit de gelezen rollen; rollen met read: false komen uit de vorige stand.
+
+    Zonder leesbare decimalen telt de hele m³. Is dat dezelfde m³ als in de vorige stand, dan blijft die
+    staan, zodat de stand niet daalt.
+    """
+    n_unread = sum(1 for r in cfg.digits if not r.read)
+    if n_unread and any(r.read for r in cfg.digits[:n_unread]):
         raise ValueError("read: false mag alleen voor de voorste rollen")
-    low = int(read_digits)  # in eenheden van 10^-n_dec m³
-    if not n_unread:
-        return low / 10**n_dec
-    base_ref = prev if prev is not None else (startwaarde or None)
-    if base_ref is None:
-        return None
-    unit = 10 ** len(read_digits)
-    ref = round(base_ref * 10**n_dec)
-    base = ref - ref % unit
-    cand = base + low
-    # Alleen als de gelezen rollen echt zijn overgerold (9999 -> 0000) gaan de voorste rollen een omhoog;
-    # een kleine terugval blijft een terugval en wordt als "lager dan vorige" afgewezen.
-    if ref - cand > unit // 2:
-        cand += unit
-    return cand / 10**n_dec
+    whole = int(read_digits)
+    if n_unread:
+        base_ref = prev if prev is not None else (startwaarde or None)
+        if base_ref is None:
+            return None
+        unit = 10 ** len(read_digits)
+        ref = math.floor(base_ref)
+        whole += ref - ref % unit
+        # Alleen als de gelezen rollen echt zijn overgerold (99 -> 00) gaan de voorste rollen een omhoog;
+        # een kleine terugval blijft een terugval en wordt als "lager dan vorige" afgewezen.
+        if ref - whole > unit // 2:
+            whole += unit
+    if decimals:
+        return round(whole + int(decimals) / 10 ** len(decimals), len(decimals))
+    if prev is not None and whole == math.floor(prev):
+        return prev
+    return float(whole)
+
+
+def max_increase(hours: float, per_hour: float, per_day: float) -> float:
+    """Grootste geloofwaardige stijging in m³: per uur, maar bij een langere pauze begrensd per dag.
+
+    De ondergrens van 1 m³ is er omdat de vorige stand zonder decimalen gelezen kan zijn.
+    """
+    return 1.0 + min(per_hour * hours, per_day * max(hours / 24, 1.0))
 
 
 class App:
@@ -247,15 +262,19 @@ class App:
 
         votes = Counter(r.digits for r in readings)
         best, count = votes.most_common(1)[0]
+        # De decimalen stemmen apart mee: verschil daarin keurt de hele m³ niet af.
+        dec, dec_count = Counter(r.decimals for r in readings if r.digits == best).most_common(1)[0]
+        if dec_count <= len(readings) // 2:
+            dec = None
         prev = self.state.get("stand")
         prev_t = self.state.get("tijd")
         now = datetime.now(timezone.utc)
         n_unread = sum(1 for r in cfg.active if not r.read)
-        raw = ("?" * n_unread + best) if best else "onleesbaar"
+        raw = ("?" * n_unread + best + (f",{dec}" if dec else "")) if best else "onleesbaar"
         attrs = {
             "rollen": [{"rol": x.name, "stand": round(x.value, 1), "zekerheid": round(x.confidence, 2)}
                        for x in readings[-1].rolls],
-            "lezingen": [r.digits for r in readings],
+            "lezingen": [f"{r.digits},{r.decimals}" if r.decimals else r.digits for r in readings],
             "vorige_stand": prev,
         }
 
@@ -263,7 +282,7 @@ class App:
         if best is None or count <= len(readings) // 2:
             status = "onleesbaar"
         else:
-            stand = compose(best, cfg, prev, float(self.opts["startwaarde"]))
+            stand = compose(best, dec, cfg, prev, float(self.opts["startwaarde"]))
             if stand is None:
                 status = "onleesbaar"
                 attrs["fout"] = "geen vorige stand of startwaarde voor de onleesbare voorste rol(len)"
@@ -271,8 +290,7 @@ class App:
                 status = "lager dan vorige"
             elif prev is not None and prev_t is not None:
                 hours = max((now - datetime.fromisoformat(prev_t)).total_seconds() / 3600, 0.0)
-                resolution = 1.0 if not cfg.decimals_enabled else 10.0 ** -len(cfg.decimals)
-                if stand - prev > self.opts["max_m3_per_hour"] * hours + resolution:
+                if stand - prev > max_increase(hours, self.opts["max_m3_per_hour"], self.opts["max_m3_per_dag"]):
                     status = "te grote sprong"
                 else:
                     status = "ok"

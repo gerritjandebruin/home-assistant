@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.4
+
+- Leest nu ook de eerste decimaal, dankzij het vaste witte lampje. Voor de rode rollen gebruikt de add-on alleen het groene kanaal van het beeld. Is de decimaal onleesbaar, dan tellen de hele m³ gewoon mee en daalt de stand niet.
+- Nieuwe optie `max_m3_per_dag` (standaard 20): na een langere pauze mag de stand niet meer onbeperkt met `max_m3_per_hour` per uur zijn gestegen.
+- Vakken en draaihoek passen bij het lampje en de nieuwe stand van de camera.
+
 ## 1.0.3
 
 - Nieuwe optie `dataset_opslaan` (standaard uit): bewaart per lezing het scherpste beeld en wat het model per rol ziet in `/share/gasmeter/dataset/`, om het model later te kunnen bijtrainen. Bij `dataset_max_mb` (standaard 500) stopt het opslaan; er wordt niets verwijderd. Aan het lezen zelf verandert niets.

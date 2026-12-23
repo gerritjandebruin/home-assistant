@@ -120,6 +120,15 @@ def crop(img: np.ndarray, r: Roi) -> np.ndarray:
     return img[r.y : r.y + r.h, r.x : r.x + r.w]
 
 
+def model_input(rgb: np.ndarray, r: Roi, cfg: Config) -> np.ndarray:
+    """Uitsnede voor het model. Decimalen: alleen het groene kanaal, want daarin is een wit cijfer op rood
+    even contrastrijk als de witte cijfers op zwart waarop het model getraind is."""
+    box = crop(rgb, r)
+    if any(r is d for d in cfg.decimals):
+        return np.repeat(box[..., 1:2], 3, axis=2)
+    return box
+
+
 def pointer_eval_hybrid(number: float, predecessor: float, eval_pred: int) -> int:
     """PointerEvalHybridNew zonder analoge voorganger."""
     after = int(math.floor(number * 10)) % 10
@@ -153,8 +162,9 @@ def combine(values: list[float]) -> str | None:
 
 @dataclass
 class Reading:
-    digits: str | None  # gelezen rollen (alleen read: true), None als onleesbaar
+    digits: str | None  # hele m³ uit de gelezen rollen (alleen read: true), None als onleesbaar
     rolls: list[RollResult]
+    decimals: str | None = None  # None als de decimalen uit staan of onleesbaar zijn
 
 
 def read(img_bgr: np.ndarray, cfg: Config, model: Model, debug_dir: Path | None = None) -> Reading:
@@ -165,11 +175,20 @@ def read(img_bgr: np.ndarray, cfg: Config, model: Model, debug_dir: Path | None 
         if not r.read:
             rolls.append(RollResult(r.name, -1.0, 0.0, False))
             continue
-        v, conf = model.predict(crop(rgb, r))
+        v, conf = model.predict(model_input(rgb, r, cfg))
         ok = conf >= model.min_confidence
         rolls.append(RollResult(r.name, v if ok else -1.0, conf, not ok))
-    used = [res for r, res in zip(cfg.active, rolls) if r.read]
-    digits = None if any(res.reject for res in used) else combine([res.value for res in used])
+    n = len(cfg.digits)
+    whole = [res for r, res in zip(cfg.active[:n], rolls[:n]) if r.read]
+    dec = rolls[n:]
+    digits = decimals = None
+    if not any(res.reject for res in whole):
+        if dec and not any(res.reject for res in dec):
+            both = combine([res.value for res in whole + dec])
+            if both:
+                digits, decimals = both[: len(whole)], both[len(whole) :]
+        if digits is None:  # zonder (leesbare) decimalen tellen de hele m³ gewoon mee
+            digits = combine([res.value for res in whole])
 
     if debug_dir is not None:
         debug_dir.mkdir(parents=True, exist_ok=True)
@@ -182,4 +201,4 @@ def read(img_bgr: np.ndarray, cfg: Config, model: Model, debug_dir: Path | None 
             cv2.putText(ann, label, (r.x, r.y - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.8, col, 2)
             cv2.imwrite(str(debug_dir / f"{r.name}.png"), crop(st, r))
         cv2.imwrite(str(debug_dir / "rechtgezet.jpg"), ann)
-    return Reading(digits, rolls)
+    return Reading(digits, rolls, decimals)
