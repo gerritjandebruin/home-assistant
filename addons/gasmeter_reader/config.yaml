@@ -1,5 +1,5 @@
 name: Gasmeterlezer
-version: "1.0.2"
+version: "1.0.3"
 slug: gasmeter_reader
 description: Leest de cijferrollen van de gasmeter via de Shelly Camera met een klein neuraal netwerk (AI-on-the-edge-modellen) en publiceert de stand via MQTT.
 arch:
@@ -20,6 +20,8 @@ options:
   min_confidence: 0.4
   max_m3_per_hour: 3.0
   startwaarde: 30316
+  dataset_opslaan: false
+  dataset_max_mb: 500
 schema:
   rtsp_url: str
   roi_file: str
@@ -27,3 +29,5 @@ schema:
   min_confidence: float(0,1)
   max_m3_per_hour: float(0,)
   startwaarde: float(0,)
+  dataset_opslaan: bool
+  dataset_max_mb: int(1,5000)

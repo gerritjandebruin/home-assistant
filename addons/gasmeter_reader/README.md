@@ -17,6 +17,10 @@ Lokale Home Assistant-add-on die de analoge gasmeter (Schlumberger G4) uitleest 
 - **Voorste rollen:** met de gaskast dicht (alleen IR) zijn rol 1 tot en met 3 te wazig; het model leest de 3 van rol 3 dan als 1. Met `read: false` in `rois.yaml` komen die cijfers uit de vorige stand (of `startwaarde`), met overloop als de gelezen rollen van 99 naar 00 gaan. Een gat van meer dan 50 m³ tussen twee geldige lezingen gaat dus mis.
 - **Controlebeelden:** `/share/gasmeter/laatste/` met het frame, het rechtgezette beeld met vakken, een uitsnede per rol en `lezing.json`.
 
+## Beelden voor bijtrainen
+
+Met `dataset_opslaan: true` bewaart de add-on per lezing het scherpste volledige beeld in `/share/gasmeter/dataset/`, met een regel in `automatisch.jsonl` (modeluitkomst per rol, niet gecontroleerd). Met het oog gelezen labels staan in `labels.csv`. Bij `dataset_max_mb` stopt het opslaan met een logregel; er wordt niets verwijderd. Een opslagfout raakt de lezing niet.
+
 ## Configuratie
 
 `rois.yaml` (hoek, draaipunt, vakken `[x, y, b, h]`) wordt bij elke trigger opnieuw gelezen van `/homeassistant/addons/gasmeter_reader/rois.yaml`, dus uit de config-repo; de kopie in de image is de terugval. Een gewijzigde broncode in de config-repo moet je naar `/addons/gasmeter_reader` kopiëren en dan de add-on opnieuw bouwen.

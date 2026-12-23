@@ -16,6 +16,7 @@ import cv2
 import paho.mqtt.client as mqtt
 import requests
 
+from dataset import save_sample
 from reader import Config, Model, Reading, read
 
 log = logging.getLogger("gasmeter")
@@ -50,6 +51,8 @@ def load_options() -> dict:
     opts.setdefault("min_confidence", 0.4)
     opts.setdefault("max_m3_per_hour", 3.0)
     opts.setdefault("startwaarde", 0)
+    opts.setdefault("dataset_opslaan", False)
+    opts.setdefault("dataset_max_mb", 500)
     return opts
 
 
@@ -288,6 +291,15 @@ class App:
         (SHARE / "laatste" / "lezing.json").write_text(
             json.dumps({"tijd": now.isoformat(), "ruw": raw, "status": status, **attrs}, indent=2))
         log.info("lezing %s, stand %s, status %s (stemmen %s)", raw, stand, status, dict(votes))
+        self.save_dataset(frames[0], cfg, now, {"ruw": raw, "status": status, "berekende_stand": stand})
+
+    def save_dataset(self, frame, cfg: Config, now: datetime, result: dict) -> None:
+        if not self.opts["dataset_opslaan"]:
+            return
+        try:
+            save_sample(SHARE / "dataset", frame, cfg, self.model, now, float(self.opts["dataset_max_mb"]), result)
+        except Exception:  # noqa: BLE001 - de lezing is al gepubliceerd en mag hier niet op stuklopen
+            log.exception("dataset: opslaan mislukt")
 
     def serve(self) -> None:
         SHARE.mkdir(parents=True, exist_ok=True)

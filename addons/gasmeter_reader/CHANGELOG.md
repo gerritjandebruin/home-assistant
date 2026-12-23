@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3
+
+- Nieuwe optie `dataset_opslaan` (standaard uit): bewaart per lezing het scherpste beeld en wat het model per rol ziet in `/share/gasmeter/dataset/`, om het model later te kunnen bijtrainen. Bij `dataset_max_mb` (standaard 500) stopt het opslaan; er wordt niets verwijderd. Aan het lezen zelf verandert niets.
+- Vakken van rol 4 en 5 passen nu bij wit licht en de huidige stand van de camera.
+
 ## 1.0.2
 
 - Leest de 3 scherpste frames: de add-on bewaart 12 seconden lang twee frames per seconde, want ook na het bijregelen van de belichting zitten er wazige frames tussen.
