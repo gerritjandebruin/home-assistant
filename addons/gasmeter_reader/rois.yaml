@@ -9,8 +9,8 @@ digits:
   - {name: dig1, roi: [505, 576, 36, 80], read: false}
   - {name: dig2, roi: [594, 582, 56, 76], read: false}
   - {name: dig3, roi: [694, 578, 40, 76], read: false}
-  - {name: dig4, roi: [782, 588, 40, 56]}
-  - {name: dig5, roi: [877, 586, 60, 68]}
+  - {name: dig4, roi: [788, 588, 52, 80]}
+  - {name: dig5, roi: [883, 588, 52, 80]}
 # Rode decimalen op witte rollen: onder IR onleesbaar. Met de witte led: vakken invullen en aanzetten.
 decimals_enabled: false
 decimals: []
