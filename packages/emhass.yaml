@@ -2,13 +2,14 @@
 # per dag extra zodra de Frank-prijzen voor morgen binnen zijn (rond 13:20), met dezelfde invoer als
 # scripts/accu_plan.py, ook de geschatte prijzen (zie scripts/emhass_schaduw.py). Publiceert
 # sensor.p_batt_forecast, sensor.soc_batt_forecast, sensor.p_pv_forecast enz. Het stuurt niets: de accu
-# volgt alleen het accuplan.
+# volgt alleen het accuplan. Bij de knop Volladen (packages/accu_plan.yaml) rekent het meteen opnieuw.
 # Configuratie van EMHASS zelf: /addon_configs/5b918bf2_emhass/config.json; API-token in secrets.yaml.
 shell_command:
   emhass_schaduw: >-
     python3 /config/scripts/emhass_schaduw.py
     --vast-tot={{ states('input_datetime.thuisaccu_vasthouden_tot') | replace(' ', 'T') }}
     --auto={{ 'uit' if is_state('sensor.peblar_ev_charger_status', 'no_ev_connected') else 'aan' }}
+    --vol={{ 'aan' if is_state('input_boolean.thuisaccu_volladen', 'on') else 'uit' }}
     --soc={{ states('sensor.thuisaccu_laadtoestand') }}
     {{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices')[0]['from'] | string | replace(' ', 'T') }}
     {{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') | map(attribute='price') | join(',') }}
@@ -28,6 +29,11 @@ automation:
           {% set p = state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') or [] %}
           {{ p | count > 0 and p[-1]['from'] >= today_at('00:00') + timedelta(days=1) }}
         id: prijzen_morgen
+      # knop Volladen: aan = het laden tot 100 % staat vast in het plan, uit = weer vrij plannen
+      - trigger: state
+        entity_id: input_boolean.thuisaccu_volladen
+        from: ["off", "on"]
+        to: ["on", "off"]
     conditions:
       - condition: template
         value_template: "{{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') | count > 0 }}"

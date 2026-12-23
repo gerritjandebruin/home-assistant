@@ -8,15 +8,18 @@ zit. Alleen de zon haalt EMHASS zelf bij Forecast.Solar, per uur en per dakvlak.
 prijzen kijkt het net als het accuplan tot 48 uur vooruit met de NED-schatting min de foutmarge; op
 die geschatte uren mag het niet van het net laden (afname begrensd op het huisverbruik). Drempel en
 eindwaarde rekenen alleen met bekende prijzen. De solver zoekt door tot het optimum (marge 0).
+Met --vol=aan (knop Volladen) staat het laden vast: vanaf nu op LAADVERMOGEN tot de accu vol is, via
+een oplopende ondergrens voor de laadtoestand; pas daarna is het plan vrij.
 
 Anders dan het accuplan rekent het per kwartier, met de kwartierprijzen van Frank; het verbruik is
 per uur, gelijk over de vier kwartieren.
 
-Gebruik: emhass_schaduw.py [--vast-tot=ISO] [--auto=aan|uit] [--soc=PROCENT] VAN PRIJZEN
+Gebruik: emhass_schaduw.py [--vast-tot=ISO] [--auto=aan|uit] [--vol=aan|uit] [--soc=PROCENT] VAN PRIJZEN
 Uitvoer: één regel JSON. EMHASS publiceert sensor.p_batt_forecast, sensor.soc_batt_forecast enz.
 """
 import datetime as dt
 import json
+import math
 import sys
 
 import requests
@@ -92,6 +95,16 @@ def main():
         "weight_battery_discharge": round(straf, 4),
         "battery_discharge_availability": beschikbaar,
     }
+    laadkwartieren = 0
+    if opties.get("vol") == "aan" and body["soc_init"] < 1:
+        per_kwartier = ap.LAADVERMOGEN * ap.ETA / 4 / ap.CAP
+        laadkwartieren = min(len(uren) - 1, math.ceil((1 - body["soc_init"]) / per_kwartier))
+        # ondergrens per kwartier geldt aan het begin ervan; naar beneden afgerond, dan is hij haalbaar
+        grens = [math.floor(min(1.0, body["soc_init"] + k * per_kwartier) * 1e4) / 1e4
+                 for k in range(laadkwartieren + 1)]
+        body["soc_floor"] = grens + [None] * (len(uren) - len(grens))
+        body["battery_charge_power_max"] = round(ap.LAADVERMOGEN * 1000)
+        body["battery_discharge_availability"] = [0.0] * laadkwartieren + beschikbaar[laadkwartieren:]
     with open("/config/secrets.yaml") as f:
         h = {"Authorization": yaml.safe_load(f)["emhass_api_token"]}
     r = requests.post(URL + "naive-mpc-optim", json=body, headers=h, timeout=300)
@@ -99,7 +112,7 @@ def main():
     r = requests.post(URL + "publish-data", json={}, headers=h, timeout=300)
     r.raise_for_status()
     print(json.dumps({"status": "gepland", "kwartieren": len(uren), "geschat": len(uren) - len(bekend),
-                      "soc_start": round(soc * 100),
+                      "soc_start": round(soc * 100), "volladen_kwartieren": laadkwartieren,
                       "drempel": round(straf, 3), "geen_ontladen": int(len(uren) - sum(beschikbaar))}))
     return 0
 
