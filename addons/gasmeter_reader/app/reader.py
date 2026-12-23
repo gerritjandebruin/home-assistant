@@ -31,6 +31,8 @@ DIGIT_BAND = 3
 DIGIT_TRANSITION_AREA_PREDECESSOR = 0.7
 DIGIT_TRANSITION_AREA_FORWARD = 9.7
 
+DECIMAL_AGREEMENT = 0.75  # aandeel van de verschoven lezingen dat het eens moet zijn (7 van 9)
+
 
 @dataclass
 class Roi:
@@ -40,6 +42,7 @@ class Roi:
     w: int
     h: int
     read: bool = True  # False: rol is onleesbaar, cijfer komt uit de vorige stand
+    shear: float = 0.0  # scheefstand van het cijfer in het vak (alleen decimalen)
 
 
 @dataclass
@@ -55,7 +58,8 @@ class Config:
         d = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
 
         def rois(key: str) -> list[Roi]:
-            return [Roi(r["name"], *r["roi"], read=bool(r.get("read", True))) for r in d.get(key) or []]
+            return [Roi(r["name"], *r["roi"], read=bool(r.get("read", True)),
+                        shear=float(r.get("shear", 0.0))) for r in d.get(key) or []]
 
         return cls(
             angle=float(d["angle"]),
@@ -120,13 +124,30 @@ def crop(img: np.ndarray, r: Roi) -> np.ndarray:
     return img[r.y : r.y + r.h, r.x : r.x + r.w]
 
 
-def model_input(rgb: np.ndarray, r: Roi, cfg: Config) -> np.ndarray:
-    """Uitsnede voor het model. Decimalen: alleen het groene kanaal, want daarin is een wit cijfer op rood
-    even contrastrijk als de witte cijfers op zwart waarop het model getraind is."""
-    box = crop(rgb, r)
-    if any(r is d for d in cfg.decimals):
-        return np.repeat(box[..., 1:2], 3, axis=2)
-    return box
+def decimal_input(rgb: np.ndarray, r: Roi, dx: int = 0, dy: int = 0) -> np.ndarray:
+    """Uitsnede van een rode rol, bewerkt tot iets wat lijkt op de witte cijfers op zwart waarop het model
+    getraind is: scheefstand eruit, alleen het groene kanaal (wit op rood) en het contrast opgerekt."""
+    x, y = r.x + dx, r.y + dy
+    m = np.float32([[1, r.shear, -x - r.shear * (y + r.h / 2)], [0, 1, -y]])
+    g = cv2.warpAffine(rgb[..., 1], m, (r.w, r.h), flags=cv2.INTER_LINEAR).astype(np.float32)
+    lo, hi = np.percentile(g, [5, 97])
+    g = np.clip((g - lo) / max(hi - lo, 1.0) * 190 + 40, 0, 255).astype(np.uint8)
+    return np.repeat(g[..., None], 3, axis=2)
+
+
+def predict_roll(model: Model, rgb: np.ndarray, r: Roi, cfg: Config) -> tuple[float, float]:
+    """Rolstand en zekerheid. Een decimaal wordt negen keer gelezen met het vak een paar pixels verschoven;
+    de zekerheid is het aandeel lezingen dat het eens is. Zo valt een toevallig zeker lijkend fout cijfer af."""
+    if not any(r is d for d in cfg.decimals):
+        return model.predict(crop(rgb, r))
+    got = [model.predict(decimal_input(rgb, r, dx, dy)) for dx in (-3, 0, 3) for dy in (-3, 0, 3)]
+    vals = [v for v, c in got if c >= model.min_confidence]
+    if not vals:
+        return got[4]
+    # middelste waarde op de cirkel 0-10: de lezing met de meeste andere binnen 0,5 rolstand
+    near = [[(w - v + 5) % 10 - 5 for w in vals if abs((w - v + 5) % 10 - 5) <= 0.5] for v in vals]
+    k = max(range(len(vals)), key=lambda n: (len(near[n]), -abs(sum(near[n]))))
+    return round((vals[k] + float(np.median(near[k]))) % 10, 1) % 10, len(near[k]) / len(got)
 
 
 def pointer_eval_hybrid(number: float, predecessor: float, eval_pred: int) -> int:
@@ -164,7 +185,7 @@ def combine(values: list[float]) -> str | None:
 class Reading:
     digits: str | None  # hele m³ uit de gelezen rollen (alleen read: true), None als onleesbaar
     rolls: list[RollResult]
-    decimals: str | None = None  # None als de decimalen uit staan of onleesbaar zijn
+    decimals: str = ""  # alleen de betrouwbare decimalen van voren af; "" als die er niet zijn
 
 
 def read(img_bgr: np.ndarray, cfg: Config, model: Model, debug_dir: Path | None = None) -> Reading:
@@ -175,20 +196,21 @@ def read(img_bgr: np.ndarray, cfg: Config, model: Model, debug_dir: Path | None 
         if not r.read:
             rolls.append(RollResult(r.name, -1.0, 0.0, False))
             continue
-        v, conf = model.predict(model_input(rgb, r, cfg))
-        ok = conf >= model.min_confidence
+        v, conf = predict_roll(model, rgb, r, cfg)
+        ok = conf >= (DECIMAL_AGREEMENT if any(r is d for d in cfg.decimals) else model.min_confidence)
         rolls.append(RollResult(r.name, v if ok else -1.0, conf, not ok))
     n = len(cfg.digits)
     whole = [res for r, res in zip(cfg.active[:n], rolls[:n]) if r.read]
     dec = rolls[n:]
-    digits = decimals = None
+    digits, decimals = None, ""
     if not any(res.reject for res in whole):
-        if dec and not any(res.reject for res in dec):
-            both = combine([res.value for res in whole + dec])
+        # Een onzekere decimaal laat alleen zichzelf en de decimalen erachter vervallen, nooit de hele m³.
+        good = next((k for k, res in enumerate(dec) if res.reject), len(dec))
+        for k in range(good, -1, -1):
+            both = combine([res.value for res in whole + dec[:k]])
             if both:
                 digits, decimals = both[: len(whole)], both[len(whole) :]
-        if digits is None:  # zonder (leesbare) decimalen tellen de hele m³ gewoon mee
-            digits = combine([res.value for res in whole])
+                break
 
     if debug_dir is not None:
         debug_dir.mkdir(parents=True, exist_ok=True)

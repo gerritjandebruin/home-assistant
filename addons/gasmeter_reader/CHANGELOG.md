@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.5
+
+- Leest drie decimalen. Voor de rode rollen haalt de add-on de scheefstand uit het beeld, rekt hij het contrast van het groene kanaal op en leest hij elke rol negen keer met een iets verschoven vak. Alleen als minstens zeven lezingen het eens zijn, telt het cijfer.
+- Een onzekere decimaal en de decimalen erachter vervallen; de rest van de lezing telt gewoon. Het attribuut `betrouwbare_decimalen` laat zien hoeveel er gelezen zijn, de ruwe lezing toont een `?` voor de rest.
+- Verschillen de beelden een paar liter omdat er gas stroomt, dan telt de mediaan.
+- Leest hij minder dan 0,1 m³ lager dan de vorige stand, dan blijft de vorige stand staan.
+
 ## 1.0.4
 
 - Leest nu ook de eerste decimaal, dankzij het vaste witte lampje. Voor de rode rollen gebruikt de add-on alleen het groene kanaal van het beeld. Is de decimaal onleesbaar, dan tellen de hele m³ gewoon mee en daalt de stand niet.

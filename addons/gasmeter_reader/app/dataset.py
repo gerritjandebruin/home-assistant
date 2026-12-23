@@ -13,7 +13,7 @@ from pathlib import Path
 
 import cv2
 
-from reader import Config, Model, model_input, straighten
+from reader import Config, Model, predict_roll, straighten
 
 log = logging.getLogger("gasmeter")
 
@@ -31,8 +31,8 @@ def save_sample(folder: Path, frame, cfg: Config, model: Model, now: datetime, m
     rgb = cv2.cvtColor(straighten(frame, cfg), cv2.COLOR_BGR2RGB)
     rolls = []
     for r in cfg.digits + cfg.decimals:  # ook rollen die niet meetellen: juist die zijn nuttig om te trainen
-        value, conf = model.predict(model_input(rgb, r, cfg))
-        rolls.append({"rol": r.name, "vak": [r.x, r.y, r.w, r.h], "gelezen": r.read,
+        value, conf = predict_roll(model, rgb, r, cfg)
+        rolls.append({"rol": r.name, "vak": [r.x, r.y, r.w, r.h], "gelezen": r.read, "scheefstand": r.shear,
                       "stand": round(value, 1), "zekerheid": round(conf, 2)})
     path = folder / f"{now:%Y%m%dT%H%M%SZ}.jpg"
     line = json.dumps({"tijd": now.isoformat(), "bestand": path.name, "bevestigd": False,

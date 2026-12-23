@@ -11,8 +11,10 @@ digits:
   - {name: dig3, roi: [735, 527, 58, 84], read: false}
   - {name: dig4, roi: [822, 533, 64, 94]}
   - {name: dig5, roi: [915, 536, 58, 82]}
-# Witte decimalen op rode rollen: alleen met wit licht leesbaar (het vaste lampje), onder IR niet. De eerste
-# is betrouwbaar genoeg, de tweede en derde niet. Een onleesbare decimaal keurt de hele m³ niet af.
+# Witte decimalen op rode rollen: alleen met wit licht leesbaar (het vaste lampje), onder IR niet.
+# shear = scheefstand van het cijfer in het vak. Een onzekere decimaal keurt de hele m³ niet af.
 decimals_enabled: true
 decimals:
-  - {name: dec1, roi: [994, 532, 58, 94]}
+  - {name: dec1, roi: [994, 526, 58, 90], shear: 0.1}
+  - {name: dec2, roi: [1073, 552, 64, 58], shear: 0.2}
+  - {name: dec3, roi: [1158, 537, 64, 82], shear: 0.3}

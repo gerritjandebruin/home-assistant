@@ -12,6 +12,7 @@ import time
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
+from statistics import median_low
 
 import cv2
 import paho.mqtt.client as mqtt
@@ -27,6 +28,9 @@ STATE = Path("/data/state.json")
 SHARE = Path("/share/gasmeter")
 BUNDLED_ROIS = Path("/app/rois.yaml")
 MODEL = Path("/app/models/dig-class100-0180-s2-q.tflite")
+
+MAX_SPREAD = 0.02  # m³; zoveel stroomt er hooguit door een G4 (6 m³/u) in de 12 s dat frames worden bewaard
+HOLD_BELOW = 0.1  # m³; een kleinere daling is leesruis in decimaal 2 of 3, de vorige stand blijft dan staan
 
 TOPIC_TRIGGER = "gasmeter/trigger"
 TOPIC_AVAIL = "gasmeter/beschikbaar"
@@ -140,11 +144,31 @@ def grab_frames(url: str, n: int) -> list:
     return [f for _, f in candidates[:n]]
 
 
-def compose(read_digits: str, decimals: str | None, cfg: Config, prev: float | None, startwaarde: float) -> float | None:
+def vote(readings: list[Reading]) -> tuple[str | None, int, str]:
+    """Hele m³ bij meerderheid, met het aantal stemmen, en daarbij zoveel decimalen als betrouwbaar zijn.
+
+    Stroomt er gas, dan verschillen de frames een paar liter. De decimalen zijn daarom de mediaan van de
+    frames die hooguit MAX_SPREAD uit elkaar liggen. Is dat geen meerderheid, dan vervalt een decimaal.
+    """
+    best, count = Counter(r.digits for r in readings).most_common(1)[0]
+    if best is None:
+        return None, count, ""
+    same = [r.decimals for r in readings if r.digits == best]
+    for k in range(max(map(len, same)), 0, -1):
+        vals = [int(d[:k]) for d in same if len(d) >= k]
+        mid = median_low(vals)
+        close = [v for v in vals if abs(v - mid) <= max(MAX_SPREAD * 10**k, 1)]
+        if len(close) > len(readings) // 2:
+            return best, count, f"{median_low(close):0{k}d}"
+    return best, count, ""
+
+
+def compose(read_digits: str, decimals: str, cfg: Config, prev: float | None, startwaarde: float) -> float | None:
     """Volledige stand uit de gelezen rollen; rollen met read: false komen uit de vorige stand.
 
-    Zonder leesbare decimalen telt de hele m³. Is dat dezelfde m³ als in de vorige stand, dan blijft die
-    staan, zodat de stand niet daalt.
+    Zijn er minder decimalen betrouwbaar dan de vorige keer en zijn de cijfers die er wel zijn gelijk, dan
+    blijft de vorige stand staan, zodat de stand niet daalt. Ook een verschil naar beneden van minder dan
+    HOLD_BELOW telt als leesruis in de laatste decimalen.
     """
     n_unread = sum(1 for r in cfg.digits if not r.read)
     if n_unread and any(r.read for r in cfg.digits[:n_unread]):
@@ -161,11 +185,13 @@ def compose(read_digits: str, decimals: str | None, cfg: Config, prev: float | N
         # een kleine terugval blijft een terugval en wordt als "lager dan vorige" afgewezen.
         if ref - whole > unit // 2:
             whole += unit
-    if decimals:
-        return round(whole + int(decimals) / 10 ** len(decimals), len(decimals))
-    if prev is not None and whole == math.floor(prev):
-        return prev
-    return float(whole)
+    scale = 10 ** len(decimals)
+    units = whole * scale + int(decimals or 0)
+    stand = units / scale
+    if prev is not None and stand < prev:
+        if units == math.floor(round(prev * scale, 6)) or round(prev - stand, 6) < HOLD_BELOW:
+            return prev
+    return stand
 
 
 def max_increase(hours: float, per_hour: float, per_day: float) -> float:
@@ -260,21 +286,18 @@ class App:
         shutil.rmtree(SHARE / "laatste", ignore_errors=True)
         tmp.rename(SHARE / "laatste")
 
-        votes = Counter(r.digits for r in readings)
-        best, count = votes.most_common(1)[0]
-        # De decimalen stemmen apart mee: verschil daarin keurt de hele m³ niet af.
-        dec, dec_count = Counter(r.decimals for r in readings if r.digits == best).most_common(1)[0]
-        if dec_count <= len(readings) // 2:
-            dec = None
+        best, count, dec = vote(readings)
+        n_dec = len(cfg.decimals) if cfg.decimals_enabled else 0
         prev = self.state.get("stand")
         prev_t = self.state.get("tijd")
         now = datetime.now(timezone.utc)
         n_unread = sum(1 for r in cfg.active if not r.read)
-        raw = ("?" * n_unread + best + (f",{dec}" if dec else "")) if best else "onleesbaar"
+        raw = ("?" * n_unread + best + ("," + dec.ljust(n_dec, "?") if n_dec else "")) if best else "onleesbaar"
         attrs = {
             "rollen": [{"rol": x.name, "stand": round(x.value, 1), "zekerheid": round(x.confidence, 2)}
                        for x in readings[-1].rolls],
-            "lezingen": [f"{r.digits},{r.decimals}" if r.decimals else r.digits for r in readings],
+            "lezingen": [f"{r.digits},{r.decimals.ljust(n_dec, '?')}" if r.digits and n_dec else r.digits for r in readings],
+            "betrouwbare_decimalen": len(dec),
             "vorige_stand": prev,
         }
 
@@ -308,7 +331,7 @@ class App:
             self.client.publish(TOPIC_LAST, now.isoformat(), retain=True)
         (SHARE / "laatste" / "lezing.json").write_text(
             json.dumps({"tijd": now.isoformat(), "ruw": raw, "status": status, **attrs}, indent=2))
-        log.info("lezing %s, stand %s, status %s (stemmen %s)", raw, stand, status, dict(votes))
+        log.info("lezing %s, stand %s, status %s (frames %s)", raw, stand, status, attrs["lezingen"])
         self.save_dataset(frames[0], cfg, now, {"ruw": raw, "status": status, "berekende_stand": stand})
 
     def save_dataset(self, frame, cfg: Config, now: datetime, result: dict) -> None:
