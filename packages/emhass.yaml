@@ -1,7 +1,8 @@
 # EMHASS (add-on 5b918bf2_emhass) in schaduwmodus naast het accuplan: rekent elk uur om :05, en één keer
 # per dag extra zodra de Frank-prijzen voor morgen binnen zijn (rond 13:20), met dezelfde invoer als
-# scripts/accu_plan.py (zie scripts/emhass_schaduw.py) en publiceert sensor.p_batt_forecast,
-# sensor.soc_batt_forecast, sensor.p_pv_forecast enz. Het stuurt niets: de accu volgt alleen het accuplan.
+# scripts/accu_plan.py, ook de geschatte prijzen (zie scripts/emhass_schaduw.py). Publiceert
+# sensor.p_batt_forecast, sensor.soc_batt_forecast, sensor.p_pv_forecast enz. Het stuurt niets: de accu
+# volgt alleen het accuplan.
 # Configuratie van EMHASS zelf: /addon_configs/5b918bf2_emhass/config.json; API-token in secrets.yaml.
 shell_command:
   emhass_schaduw: >-
@@ -28,14 +29,17 @@ automation:
           {{ p | count > 0 and p[-1]['from'] >= today_at('00:00') + timedelta(days=1) }}
         id: prijzen_morgen
     conditions:
-      # extra run alleen als het laatste plan nog niet tot in morgen loopt (dus niet na een herstart of hapering)
-      - condition: template
-        value_template: >
-          {% set plan = state_attr('sensor.p_batt_forecast', 'battery_scheduled_power') or [] %}
-          {{ trigger.id != 'prijzen_morgen' or plan | count == 0
-             or as_datetime(plan[-1]['date']) < today_at('00:00') + timedelta(days=1) }}
       - condition: template
         value_template: "{{ state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices') | count > 0 }}"
+      # extra run alleen als het laatste plan voor het eind van morgen nog niet met de echte Frank-prijs
+      # rekende maar met de schatting (dus niet nog eens na een herstart of hapering)
+      - condition: template
+        value_template: >
+          {% set laatste = state_attr('sensor.frank_energie_prices_current_electricity_price_all_in', 'prices')[-1] %}
+          {% set in_plan = (state_attr('sensor.unit_load_cost', 'unit_load_cost_forecasts') or [])
+             | selectattr('date', 'eq', laatste['from'].isoformat()) | map(attribute='unit_load_cost') | list %}
+          {{ trigger.id != 'prijzen_morgen' or in_plan | count == 0
+             or (in_plan[0] | float - laatste['price']) | abs > 0.0006 }}
       - condition: template
         value_template: "{{ states('sensor.thuisaccu_laadtoestand') | is_number }}"
     actions:
