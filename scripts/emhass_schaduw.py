@@ -45,7 +45,10 @@ def main():
     args = [x for x in sys.argv[1:] if not x.startswith("--")]
     opties = dict(x[2:].split("=", 1) for x in sys.argv[1:] if x.startswith("--") and "=" in x)
     nu = dt.datetime.now(ap.TZ)
-    start = nu.replace(minute=nu.minute - nu.minute % 15, second=0, microsecond=0)
+    # EMHASS begint op het dichtstbijzijnde kwartier (method_ts_round nearest); de reeksen moeten daar
+    # ook beginnen, anders schuiven de prijzen een kwartier op
+    half = nu + dt.timedelta(seconds=450)
+    start = half.replace(minute=half.minute - half.minute % 15, second=0, microsecond=0)
     prijs = kwartierprijzen(*args)
     uren = sorted(t for t in prijs if t >= start)  # kwartieren, EMHASS rekent met optimization_time_step 15
     if len(uren) < 24:
