@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.6
+
+- Beter passende vakken voor de drie rode rollen. De oude waren afgesteld op de stand ,349; bij ,467 vielen de decimalen weg zodra het beeld een pixel verschoof.
+- Staat een decimaal bijna op het volgende cijfer (3,9) en is de rol erachter onzeker, dan vervalt ook die decimaal. Eerst werd dat een 3, en dan werd de lezing afgekeurd als lager dan de vorige.
+
 ## 1.0.5
 
 - Leest drie decimalen. Voor de rode rollen haalt de add-on de scheefstand uit het beeld, rekt hij het contrast van het groene kanaal op en leest hij elke rol negen keer met een iets verschoven vak. Alleen als minstens zeven lezingen het eens zijn, telt het cijfer.

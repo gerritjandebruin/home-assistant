@@ -15,6 +15,6 @@ digits:
 # shear = scheefstand van het cijfer in het vak. Een onzekere decimaal keurt de hele m³ niet af.
 decimals_enabled: true
 decimals:
-  - {name: dec1, roi: [994, 526, 58, 90], shear: 0.1}
-  - {name: dec2, roi: [1073, 552, 64, 58], shear: 0.2}
-  - {name: dec3, roi: [1158, 537, 64, 82], shear: 0.3}
+  - {name: dec1, roi: [994, 532, 58, 98], shear: 0.2}
+  - {name: dec2, roi: [1076, 549, 58, 58], shear: 0.3}
+  - {name: dec3, roi: [1152, 537, 70, 74], shear: 0.2}

@@ -206,6 +206,10 @@ def read(img_bgr: np.ndarray, cfg: Config, model: Model, debug_dir: Path | None 
     if not any(res.reject for res in whole):
         # Een onzekere decimaal laat alleen zichzelf en de decimalen erachter vervallen, nooit de hele m³.
         good = next((k for k, res in enumerate(dec) if res.reject), len(dec))
+        # Staat de laatste betrouwbare rol bijna op het volgende cijfer (3,9), dan bepaalt de rol erachter of het
+        # 3 of 4 is. Is die onzeker, dan vervalt ook deze decimaal.
+        while 0 < good < len(dec) and dec[good - 1].value % 1 >= 0.7:
+            good -= 1
         for k in range(good, -1, -1):
             both = combine([res.value for res in whole + dec[:k]])
             if both:
