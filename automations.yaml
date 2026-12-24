@@ -3003,3 +3003,160 @@
       data:
         tag: noodstroom
   mode: single
+- id: frank_startniveau_uit_ble
+  alias: Auto - startniveau Frank op laadstand Tesla
+  description: 'Frank Slim Laden kent de laadstand van de Tesla niet en plant vanaf
+    het startniveau in de app. Zet dat startniveau op de BLE-laadstand, naar beneden
+    afgerond op 5 % (de stap van Frank), bij inpluggen of zodra de laadstand binnenkomt.
+    Alleen onder 3 kWh in de sessie: na het inpluggen laadt de Peblar eerst een kwartier
+    direct, en later zou het plan steeds verschuiven.'
+  triggers:
+  - trigger: state
+    entity_id: sensor.peblar_ev_charger_status
+    from: no_ev_connected
+    for: 00:01:00
+  - trigger: state
+    entity_id: sensor.fietsenstalling_tesla_battery
+    not_to:
+    - unknown
+    - unavailable
+  conditions:
+  - condition: template
+    value_template: '{{ has_value(''sensor.fietsenstalling_tesla_battery'') }}'
+  - condition: template
+    value_template: "{{ states('sensor.peblar_ev_charger_status') not in\n   ['no_ev_connected',\
+      \ 'unknown', 'unavailable'] }}\n"
+  - condition: numeric_state
+    entity_id: sensor.peblar_ev_charger_sessie_energie
+    below: 3
+  - condition: state
+    entity_id: select.frank_energie_laadpaal_ev_laadmodus
+    state: smart_charging
+  - condition: template
+    value_template: '{% set doel = (states(''sensor.fietsenstalling_tesla_battery'')
+      | float // 5 * 5) | int %} {{ doel != states(''number.frank_energie_laadpaal_startniveau_batterij'')
+      | float(-1) | int }}
+
+      '
+  actions:
+  - variables:
+      oud: '{{ states(''number.frank_energie_laadpaal_startniveau_batterij'') }}'
+      doel: '{{ (states(''sensor.fietsenstalling_tesla_battery'') | float // 5 * 5)
+        | int }}'
+  - action: number.set_value
+    target:
+      entity_id: number.frank_energie_laadpaal_startniveau_batterij
+    data:
+      value: '{{ doel }}'
+  - action: logbook.log
+    data:
+      name: Frank Slim Laden
+      message: Startniveau van {{ oud | int(0) }} % naar {{ doel }} % (Tesla meldt
+        {{ states('sensor.fietsenstalling_tesla_battery') }} %)
+      entity_id: number.frank_energie_laadpaal_startniveau_batterij
+  mode: queued
+  max: 2
+- id: tesla_laden_starten_als_peblar_stroom_geeft
+  alias: Auto - Tesla laden starten als de Peblar stroom geeft
+  description: Na een lange pauze van Frank slaapt de Tesla soms door terwijl de Peblar
+    weer stroom aanbiedt (suspended). Wekt de auto dan via BLE en start het laden.
+    Alleen als de Peblar niet beperkt wordt (bron installation_limit) en de auto onder
+    zijn laadlimiet zit, en hooguit eens per kwartier.
+  triggers:
+  - trigger: state
+    entity_id: sensor.peblar_ev_charger_status
+    to: suspended
+    for: 00:03:00
+  - trigger: state
+    entity_id: sensor.peblar_ev_charger_bron_van_stroombeperking
+    to: installation_limit
+    for: 00:03:00
+  conditions:
+  - condition: state
+    entity_id: sensor.peblar_ev_charger_status
+    state: suspended
+    for: 00:03:00
+  - condition: state
+    entity_id: sensor.peblar_ev_charger_bron_van_stroombeperking
+    state: installation_limit
+    for: 00:03:00
+  - condition: state
+    entity_id: binary_sensor.fietsenstalling_tesla_in_bereik
+    state: 'on'
+  - condition: template
+    value_template: '{{ states(''sensor.fietsenstalling_tesla_charging'') not in [''Charging'',
+      ''Starting'', ''Complete''] }}
+
+      '
+  - condition: template
+    value_template: "{{ has_value('sensor.fietsenstalling_tesla_battery')\n   and\
+      \ states('sensor.fietsenstalling_tesla_battery') | float\n       < states('number.fietsenstalling_tesla_charging_limit')\
+      \ | float(100) - 1 }}\n"
+  - condition: template
+    value_template: '{% set vorige = state_attr(this.entity_id, ''last_triggered'')
+      %} {{ vorige is none or now() - vorige > timedelta(minutes=15) }}
+
+      '
+  actions:
+  - action: logbook.log
+    data:
+      name: Tesla
+      message: 'Peblar geeft stroom maar de auto laadt niet ({{ states(''sensor.fietsenstalling_tesla_charging'')
+        }}, {{ states(''sensor.fietsenstalling_tesla_battery'') }} %): wekken en laden
+        starten
+
+        '
+      entity_id: switch.fietsenstalling_tesla_charger
+  - action: button.press
+    target:
+      entity_id: button.fietsenstalling_tesla_wake_up
+  - wait_template: '{{ is_state(''binary_sensor.fietsenstalling_tesla_asleep'', ''off'')
+      }}'
+    timeout: 00:01:00
+    continue_on_timeout: true
+  - delay: 00:00:05
+  - action: switch.turn_on
+    target:
+      entity_id: switch.fietsenstalling_tesla_charger
+  mode: single
+  max_exceeded: silent
+- id: gasmeter_lezen
+  alias: Gasmeter - stand lezen
+  description: Zet de privacymodus van de Shelly Camera even uit en laat de add-on
+    Gasmeterlezer de meter lezen. Oktober t/m april elk heel uur, daarbuiten vier
+    keer per dag. sensor.gasmeter_status zegt waarom een lezing is afgekeurd.
+  triggers:
+  - trigger: time_pattern
+    minutes: 0
+  conditions:
+  - condition: template
+    value_template: '{{ now().month >= 10 or now().month <= 4 or now().hour in [6,
+      12, 18, 23] }}'
+  actions:
+  - action: switch.turn_off
+    target:
+      entity_id: switch.shellycamera_6ca61367b9dd_privacy
+  - delay: 10
+  - action: mqtt.publish
+    data:
+      topic: gasmeter/trigger
+      payload: automation
+  - delay: 60
+  - action: switch.turn_on
+    target:
+      entity_id: switch.shellycamera_6ca61367b9dd_privacy
+  mode: single
+- id: gasmeter_privacy_na_herstart
+  alias: Gasmeter - privacymodus aan na herstart
+  description: Een herstart tijdens een lezing breekt de lees-automation af terwijl
+    de camera open staat. Zet de privacymodus na het opstarten weer aan.
+  triggers:
+  - trigger: homeassistant
+    event: start
+  conditions: []
+  actions:
+  - delay: 30
+  - action: switch.turn_on
+    target:
+      entity_id: switch.shellycamera_6ca61367b9dd_privacy
+  mode: single
