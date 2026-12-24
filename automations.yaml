@@ -2958,41 +2958,15 @@
 - id: noodstroom_afschakelen
   alias: Noodstroom - zware verbruikers uit
   description: Zet de zware verbruikers uit op noodstroom, want de SMA levert dan
-    hooguit 2 kW per fase. Start bij Fault van de omvormer, bij een open netrelais
-    en bij het opstarten van Home Assistant terwijl een van beide zo is. Ze gaan niet
-    vanzelf weer aan, behalve de buitenlamp. Verandert de lijst, pas dan ook de aan-knoppen
-    op het overzicht aan.
+    hooguit 2 kW per fase. Start bij Fault van de omvormer. Ze gaan niet vanzelf weer
+    aan, behalve de buitenlamp. Verandert de lijst, pas dan ook de aan-knoppen op
+    het overzicht aan.
   triggers:
   - trigger: state
     entity_id: sensor.sma_status
     to: Fault
-  - trigger: state
-    entity_id: sensor.sma_grid_relay_status
-    to: Open
-  - trigger: homeassistant
-    event: start
-    id: start
   conditions: []
   actions:
-  - if:
-    - condition: trigger
-      id: start
-    then:
-    - wait_template: "{{ states('sensor.sma_status') not in ['unknown', 'unavailable']\n\
-        \   and states('sensor.sma_grid_relay_status') not in ['unknown', 'unavailable']\
-        \ }}"
-      timeout: 00:05:00
-    - if:
-      - condition: not
-        conditions:
-        - condition: state
-          entity_id: sensor.sma_status
-          state: Fault
-        - condition: state
-          entity_id: sensor.sma_grid_relay_status
-          state: Open
-      then:
-      - stop: Geen storing na herstart
   - action: switch.turn_off
     target:
       entity_id:
@@ -3011,6 +2985,15 @@
     target:
       entity_id: climate.airconditioner
   - action: notify.mobile_app_fairphone_6_gj
+    data:
+      title: Noodstroom
+      message: De omvormer staat in storing (mogelijk noodstroom). Laadpaal, Quooker,
+        vaatwasser, was, oven, magnetron, badkamerverwarming, airco en buitenlamp
+        zijn uitgezet; zet ze zelf weer aan (de buitenlamp gaat bij het volgende schakelmoment
+        vanzelf weer aan).
+      data:
+        tag: noodstroom
+  - action: notify.mobile_app_fairphone_6_mirjam
     data:
       title: Noodstroom
       message: De omvormer staat in storing (mogelijk noodstroom). Laadpaal, Quooker,
