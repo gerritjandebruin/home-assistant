@@ -3174,12 +3174,14 @@
   max_exceeded: silent
 - id: gasmeter_lezen
   alias: Gasmeter - stand lezen
-  description: Zet de privacymodus van de Shelly Camera even uit en laat de add-on
-    Gasmeterlezer de meter lezen. Oktober t/m april elk heel uur, daarbuiten vier
-    keer per dag. sensor.gasmeter_status zegt waarom een lezing is afgekeurd.
+  description: Tijdelijk elke tien minuten in plaats van elk heel uur, om trainingsbeelden
+    te verzamelen; daarna minutes terug naar 0. Zet de privacymodus van de Shelly
+    Camera even uit en laat de add-on Gasmeterlezer de meter lezen. Oktober t/m
+    april de hele dag, daarbuiten alleen in de uren 6, 12, 18 en 23.
+    sensor.gasmeter_status zegt waarom een lezing is afgekeurd.
   triggers:
   - trigger: time_pattern
-    minutes: 0
+    minutes: /10
   conditions:
   - condition: template
     value_template: '{{ now().month >= 10 or now().month <= 4 or now().hour in [6,
