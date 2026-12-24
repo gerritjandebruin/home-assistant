@@ -2957,52 +2957,104 @@
   mode: restart
 - id: noodstroom_afschakelen
   alias: Noodstroom - zware verbruikers uit
-  description: Zet de zware verbruikers uit op noodstroom, want de SMA levert dan
-    hooguit 2 kW per fase. Start bij Fault van de omvormer. Ze gaan niet vanzelf weer
-    aan, behalve de buitenlamp. Verandert de lijst, pas dan ook de aan-knoppen op
-    het overzicht aan.
+  description: 'Zet de zware verbruikers uit op noodstroom, want de SMA levert dan
+    hooguit 2 kW per fase. Start bij bedrijfsstatus Backup of bij Fault van de omvormer,
+    één keer per stroomstoring: input_boolean.noodstroom_afgeschakeld onthoudt dat
+    en gaat pas uit als de omvormer een minuut op het net draait (Parallel grid operation
+    of Derating). Ze gaan niet vanzelf weer aan, behalve de buitenlamp. Verandert
+    de lijst, pas dan ook de aan-knoppen op het overzicht aan.'
   triggers:
+  - trigger: state
+    entity_id: sensor.sma_operating_status
+    to: Backup
+    id: noodstroom
   - trigger: state
     entity_id: sensor.sma_status
     to: Fault
+    id: noodstroom
+  - trigger: state
+    entity_id: sensor.sma_operating_status
+    to:
+    - Parallel grid operation
+    - Derating
+    for: 00:01:00
+    id: net
+  - trigger: state
+    entity_id: sensor.sma_status
+    to: Ok
+    for: 00:01:00
+    id: net
   conditions: []
   actions:
-  - action: switch.turn_off
-    target:
-      entity_id:
-      - switch.wasmachine
-      - switch.wasdroger
-      - switch.quooker
-      - switch.vaatwasser
-      - switch.oven
-      - switch.magnetron
-      - switch.badkamer_schakelaar_links_verwarming
-      - switch.peblar_ev_charger_opladen
-  - action: light.turn_off
-    target:
-      entity_id: light.buitenlamp
-  - action: climate.turn_off
-    target:
-      entity_id: climate.airconditioner
-  - action: notify.mobile_app_fairphone_6_gj
-    data:
-      title: Noodstroom
-      message: De omvormer staat in storing (mogelijk noodstroom). Laadpaal, Quooker,
-        vaatwasser, was, oven, magnetron, badkamerverwarming, airco en buitenlamp
-        zijn uitgezet; zet ze zelf weer aan (de buitenlamp gaat bij het volgende schakelmoment
-        vanzelf weer aan).
-      data:
-        tag: noodstroom
-  - action: notify.mobile_app_fairphone_6_mirjam
-    data:
-      title: Noodstroom
-      message: De omvormer staat in storing (mogelijk noodstroom). Laadpaal, Quooker,
-        vaatwasser, was, oven, magnetron, badkamerverwarming, airco en buitenlamp
-        zijn uitgezet; zet ze zelf weer aan (de buitenlamp gaat bij het volgende schakelmoment
-        vanzelf weer aan).
-      data:
-        tag: noodstroom
-  mode: single
+  - choose:
+    - alias: 'Terug op het net: volgende stroomstoring mag weer afschakelen'
+      conditions:
+      - condition: trigger
+        id: net
+      - condition: state
+        entity_id: sensor.sma_operating_status
+        state:
+        - Parallel grid operation
+        - Derating
+      sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.noodstroom_afgeschakeld
+    - alias: 'Noodstroom: één keer per stroomstoring afschakelen'
+      conditions:
+      - condition: trigger
+        id: noodstroom
+      - condition: state
+        entity_id: input_boolean.noodstroom_afgeschakeld
+        state: 'off'
+      sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.noodstroom_afgeschakeld
+      - action: switch.turn_off
+        target:
+          entity_id:
+          - switch.wasmachine
+          - switch.wasdroger
+          - switch.quooker
+          - switch.vaatwasser
+          - switch.oven
+          - switch.magnetron
+          - switch.badkamer_schakelaar_links_verwarming
+        continue_on_error: true
+      - action: light.turn_off
+        target:
+          entity_id: light.buitenlamp
+        continue_on_error: true
+      - action: climate.turn_off
+        target:
+          entity_id: climate.airconditioner
+        continue_on_error: true
+      - action: switch.turn_off
+        target:
+          entity_id: switch.peblar_ev_charger_opladen
+        continue_on_error: true
+      - action: notify.mobile_app_fairphone_6_gj
+        data:
+          title: Noodstroom
+          message: Het huis draait op noodstroom, of de omvormer meldt een storing.
+            Laadpaal, Quooker, vaatwasser, was, oven, magnetron, badkamerverwarming,
+            airco en buitenlamp zijn uitgezet; zet ze zelf weer aan (de buitenlamp
+            gaat bij het volgende schakelmoment vanzelf weer aan).
+          data:
+            tag: noodstroom
+        continue_on_error: true
+      - action: notify.mobile_app_fairphone_6_mirjam
+        data:
+          title: Noodstroom
+          message: Het huis draait op noodstroom, of de omvormer meldt een storing.
+            Laadpaal, Quooker, vaatwasser, was, oven, magnetron, badkamerverwarming,
+            airco en buitenlamp zijn uitgezet; zet ze zelf weer aan (de buitenlamp
+            gaat bij het volgende schakelmoment vanzelf weer aan).
+          data:
+            tag: noodstroom
+        continue_on_error: true
+  mode: queued
 - id: frank_startniveau_uit_ble
   alias: Auto - startniveau Frank op laadstand Tesla
   description: 'Frank Slim Laden kent de laadstand van de Tesla niet en plant vanaf
@@ -3024,8 +3076,8 @@
   - condition: template
     value_template: '{{ has_value(''sensor.fietsenstalling_tesla_battery'') }}'
   - condition: template
-    value_template: "{{ states('sensor.peblar_ev_charger_status') not in\n   ['no_ev_connected',\
-      \ 'unknown', 'unavailable'] }}\n"
+    value_template: "{{ states('sensor.peblar_ev_charger_status') not in\n   ['no_ev_connected',
+      'unknown', 'unavailable'] }}\n"
   - condition: numeric_state
     entity_id: sensor.peblar_ev_charger_sessie_energie
     below: 3
@@ -3089,9 +3141,9 @@
 
       '
   - condition: template
-    value_template: "{{ has_value('sensor.fietsenstalling_tesla_battery')\n   and\
-      \ states('sensor.fietsenstalling_tesla_battery') | float\n       < states('number.fietsenstalling_tesla_charging_limit')\
-      \ | float(100) - 1 }}\n"
+    value_template: "{{ has_value('sensor.fietsenstalling_tesla_battery')\n   and
+      states('sensor.fietsenstalling_tesla_battery') | float\n       < states('number.fietsenstalling_tesla_charging_limit')
+      | float(100) - 1 }}\n"
   - condition: template
     value_template: '{% set vorige = state_attr(this.entity_id, ''last_triggered'')
       %} {{ vorige is none or now() - vorige > timedelta(minutes=15) }}
