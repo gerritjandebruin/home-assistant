@@ -12,7 +12,7 @@ template:
           {% set periodes = [
             ("2026-07-01", 0.65217, 0.7268),
             ("2026-10-01", 0.7604, 0.7268),
-            ("2027-01-01", 1.14605, 0.7268),
+            ("2027-01-01", 1.14605, 0.7457),
           ] %}
           {% set ns = namespace(prijs=none) %}
           {% for van, levering, eb in periodes if now().date() >= as_datetime(van).date() %}
