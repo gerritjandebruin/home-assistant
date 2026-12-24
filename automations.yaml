@@ -572,7 +572,6 @@
     - sensor.badkamer_wastafel_spanning
     - sensor.keuken_plafond_spanning
     - sensor.magnetron_spanning
-    - sensor.woonkamer_schakelaar_achter_spanning
     - sensor.meterkast_autolader_spanning_fase_1
     - sensor.meterkast_autolader_spanning_fase_2
     - sensor.meterkast_autolader_spanning_fase_3
@@ -1233,8 +1232,6 @@
     - binary_sensor.inloopkast_koelkast_overbelasting
     - binary_sensor.inloopkast_koelkast_oververhitting
     - binary_sensor.woonkamer_lamp_achter_overheating
-    - binary_sensor.woonkamer_schakelaar_achter_overheating
-    - binary_sensor.woonkamer_schakelaar_achter_overvoltage
     - binary_sensor.badkamer_schakelaar_links_verwarming_overpowering
     - binary_sensor.airconditioner_full_dust
     - binary_sensor.thuisaccu_koppeling_probleem
@@ -3176,9 +3173,9 @@
   alias: Gasmeter - stand lezen
   description: Tijdelijk elke tien minuten in plaats van elk heel uur, om trainingsbeelden
     te verzamelen; daarna minutes terug naar 0. Zet de privacymodus van de Shelly
-    Camera even uit en laat de add-on Gasmeterlezer de meter lezen. Oktober t/m
-    april de hele dag, daarbuiten alleen in de uren 6, 12, 18 en 23.
-    sensor.gasmeter_status zegt waarom een lezing is afgekeurd.
+    Camera even uit en laat de add-on Gasmeterlezer de meter lezen. Oktober t/m april
+    de hele dag, daarbuiten alleen in de uren 6, 12, 18 en 23. sensor.gasmeter_status
+    zegt waarom een lezing is afgekeurd.
   triggers:
   - trigger: time_pattern
     minutes: /10
