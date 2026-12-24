@@ -1,7 +1,7 @@
 default_config:
 
 recorder:
-  purge_keep_days: 60
+  purge_keep_days: 30
 
 zha:
   custom_quirks_path: /config/zha_quirks/
