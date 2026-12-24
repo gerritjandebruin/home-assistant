@@ -67,13 +67,33 @@ automation:
   - id: mysteryshops_controle_schema
     alias: Mysteryshops - controle aanvragen
     description: >-
-      Vraagt Claude een paar keer per dag de mysteryshop-opdrachten na te lopen. Om 8:10 en 17:10
-      net na het ophalen van Secret View (8:05 en 17:05). Tijden hier aanpassen.
+      Vangnet: vraagt Claude twee keer per dag de mysteryshop-opdrachten na te lopen, net na het
+      ophalen van Secret View (8:05 en 17:05). Tijden hier aanpassen.
     mode: single
     triggers:
       - trigger: time
-        at: ["08:10:00", "12:10:00", "17:10:00", "21:10:00"]
+        at: ["08:10:00", "17:10:00"]
     actions:
       - action: script.mysteryshops_controleren
         data:
           reden: schema in Home Assistant
+
+  - id: mysteryshops_controle_bij_mail
+    alias: Mysteryshops - controle bij nieuwe bureaumail
+    description: >-
+      Start de controle zodra er mail van een mysteryshopbureau binnenkomt. De IMAP-integratie
+      (imap.cirrux.co, map INBOX) zoekt alleen op afzenders van de bureaus. Wacht tien minuten
+      zodat mails die kort na elkaar komen in één controle meegaan; zo blijft het tokengebruik laag.
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: event
+        event_type: imap_content
+    conditions:
+      - condition: template
+        value_template: "{{ not (trigger.event.data.initial | default(false)) }}"
+    actions:
+      - delay: "00:10:00"
+      - action: script.mysteryshops_controleren
+        data:
+          reden: "nieuwe mail van een bureau: {{ trigger.event.data.subject | default('') | truncate(80) }}"
