@@ -3171,29 +3171,78 @@
   max_exceeded: silent
 - id: gasmeter_lezen
   alias: Gasmeter - stand lezen
-  description: Zet de privacymodus van de Shelly Camera even uit en laat de add-on
-    Gasmeterlezer de meter lezen. Oktober t/m april elk heel uur, daarbuiten vier
-    keer per dag. sensor.gasmeter_status zegt waarom een lezing is afgekeurd.
+  description: Zet de Voltcraft (lampje en Shelly Camera) aan, laat de add-on Gasmeterlezer
+    de meter lezen en zet hem weer uit. Start om xx:56 zodat het verbruik bij het
+    juiste uur telt. Oktober t/m april elk uur, daarbuiten vier keer per dag. sensor.gasmeter_status
+    zegt waarom een lezing is afgekeurd.
   triggers:
   - trigger: time_pattern
-    minutes: 0
+    minutes: 56
   conditions:
   - condition: template
     value_template: '{{ now().month >= 10 or now().month <= 4 or now().hour in [6,
       12, 18, 23] }}'
   actions:
+  - alias: Stekker aan, opnieuw proberen als bluetooth hapert
+    repeat:
+      sequence:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.voltcraft_sem6000_spb012ble_power_switch
+        continue_on_error: true
+      - wait_template: '{{ is_state(''switch.voltcraft_sem6000_spb012ble_power_switch'',
+          ''on'') }}'
+        timeout: 15
+        continue_on_timeout: true
+      until:
+      - condition: template
+        value_template: '{{ is_state(''switch.voltcraft_sem6000_spb012ble_power_switch'',
+          ''on'') or repeat.index >= 4 }}'
+  - alias: Camera laten opstarten
+    delay: 45
+  - wait_template: '{{ states(''switch.shellycamera_6ca61367b9dd_privacy'') in [''on'',
+      ''off''] }}'
+    timeout: 75
+    continue_on_timeout: true
   - action: switch.turn_off
     target:
       entity_id: switch.shellycamera_6ca61367b9dd_privacy
+    continue_on_error: true
   - delay: 10
   - action: mqtt.publish
     data:
       topic: gasmeter/trigger
       payload: automation
-  - delay: 60
+  - alias: Wachten tot de lezing klaar is
+    wait_for_trigger:
+    - trigger: state
+      entity_id:
+      - sensor.gasmeter_laatste_lezing
+      - sensor.gasmeter_status
+      to:
+    timeout: 90
+    continue_on_timeout: true
+  - delay: 2
   - action: switch.turn_on
     target:
       entity_id: switch.shellycamera_6ca61367b9dd_privacy
+    continue_on_error: true
+  - delay: 3
+  - alias: Stekker uit, opnieuw proberen als bluetooth hapert
+    repeat:
+      sequence:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.voltcraft_sem6000_spb012ble_power_switch
+        continue_on_error: true
+      - wait_template: '{{ is_state(''switch.voltcraft_sem6000_spb012ble_power_switch'',
+          ''off'') }}'
+        timeout: 15
+        continue_on_timeout: true
+      until:
+      - condition: template
+        value_template: '{{ is_state(''switch.voltcraft_sem6000_spb012ble_power_switch'',
+          ''off'') or repeat.index >= 12 }}'
   mode: single
 - id: gasmeter_privacy_na_herstart
   alias: Gasmeter - privacymodus aan na herstart
