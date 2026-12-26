@@ -2,9 +2,12 @@ import cv2,glob,numpy as np
 from datetime import datetime,timedelta
 from concurrent.futures import ThreadPoolExecutor
 import sys; sys.path.insert(0,'../app')
+from pathlib import Path
 from eigen import window
+from dataset import load_sample,read_crops
+crops=read_crops(Path("."))
 fs=sorted(glob.glob('2026*.jpg'))
-with ThreadPoolExecutor(6) as e:o=list(e.map(lambda f:(f,window(cv2.imread(f))),fs))
+with ThreadPoolExecutor(6) as e:o=list(e.map(lambda f:(f,window(*load_sample(Path(f),crops))),fs))
 print('mislukt',[f for f,t in o if t is None])
 lab=[l.split() for l in open('standen.txt')]
 def tr(k):

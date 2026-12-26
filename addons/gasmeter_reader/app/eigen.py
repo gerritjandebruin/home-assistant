@@ -74,12 +74,16 @@ def _fit(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return p
 
 
-def find_window(img_bgr: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
-    """Hoekpunten (lb, rb, ro, lo) van het venster in het grof rechtgezette beeld, met die draaiing."""
+def find_window(img_bgr: np.ndarray, light: float | None = None) -> tuple[np.ndarray, np.ndarray] | None:
+    """Hoekpunten (lb, rb, ro, lo) van het venster in het grof rechtgezette beeld, met die draaiing.
+
+    light is de helderheid van de meterplaat; None meet hem uit het beeld. Een uitsnede mist de rest van de
+    plaat en geeft daarom de waarde van het hele beeld mee.
+    """
     for angle in ANGLES:
         rot = cv2.getRotationMatrix2D((850, 620), angle, 1)
         try:
-            q = _corners(cv2.GaussianBlur(cv2.warpAffine(img_bgr, rot, (1920, 1080)), (5, 5), 0))
+            q = _corners(cv2.GaussianBlur(cv2.warpAffine(img_bgr, rot, (1920, 1080)), (5, 5), 0), light)
         except ValueError:
             continue
         # bij de goede draaiing loopt de bovenrand vrijwel recht
@@ -88,12 +92,48 @@ def find_window(img_bgr: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
     return None
 
 
-def _corners(im: np.ndarray) -> np.ndarray | None:
+def plate_light(im: np.ndarray) -> float:
+    return float(np.percentile(cv2.medianBlur(im[..., 0], 5)[400:760, 450:1350], 50))
+
+
+@dataclass
+class Crop:
+    x: int
+    y: int
+    w: int
+    h: int
+    light: float
+
+
+def crop_box(img_bgr: np.ndarray, margin: int = 80) -> Crop | None:
+    """Vak om alle acht rollen met een ruime rand, in het oorspronkelijke beeld. None als het telwerk niet gevonden is."""
+    found = find_window(img_bgr)
+    if found is None:
+        return None
+    q, rot = found
+    light = plate_light(cv2.GaussianBlur(cv2.warpAffine(img_bgr, rot, (1920, 1080)), (5, 5), 0))
+    pts = cv2.transform(q[None], cv2.invertAffineTransform(rot))[0]
+    h, w = img_bgr.shape[:2]
+    x0, y0 = (max(int(v), 0) for v in pts.min(0) - margin)
+    x1, y1 = min(int(pts[:, 0].max()) + margin, w), min(int(pts[:, 1].max()) + margin, h)
+    return Crop(x0, y0, x1 - x0, y1 - y0, light)
+
+
+def uncrop(crop_bgr: np.ndarray, x: int, y: int) -> np.ndarray:
+    """De uitsnede terug op zijn plek in een egaal beeld van 1920x1080, zodat alle coordinaten blijven kloppen."""
+    full = np.empty((1080, 1920, 3), np.uint8)
+    full[:] = np.median(crop_bgr, axis=(0, 1)).astype(np.uint8)
+    h, w = crop_bgr.shape[:2]
+    full[y : y + h, x : x + w] = crop_bgr
+    return full
+
+
+def _corners(im: np.ndarray, light: float | None) -> np.ndarray | None:
     center = _red_center(im)
     if center is None:
         return None
     blue = cv2.medianBlur(im[..., 0], 5)
-    m = (blue < np.percentile(blue[400:760, 450:1350], 50) * 0.72).astype(np.uint8) * 255
+    m = (blue < (plate_light(im) if light is None else light) * 0.72).astype(np.uint8) * 255
     m[:, :350] = m[:, 1450:] = 0
     m[:380] = m[780:] = 0
     m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((15, 45), np.uint8))
@@ -128,9 +168,9 @@ def _corners(im: np.ndarray) -> np.ndarray | None:
     return np.float32([tl, tr, tr + scale * (-23.5 * along + 69.5 * down), bl])
 
 
-def window(img_bgr: np.ndarray) -> np.ndarray | None:
+def window(img_bgr: np.ndarray, light: float | None = None) -> np.ndarray | None:
     """Het telwerk recht en op vaste maat, of None als het niet te vinden is."""
-    found = find_window(img_bgr)
+    found = find_window(img_bgr, light)
     if found is None:
         return None
     q, rot = found
@@ -152,8 +192,8 @@ class OwnModel:
             out = out + (o / o.sum(1, keepdims=True)).mean(0)
         return out / len(self.nets)
 
-    def read(self, img_bgr: np.ndarray, debug: Path | None = None) -> OwnReading | None:
-        win = window(img_bgr)
+    def read(self, img_bgr: np.ndarray, debug: Path | None = None, light: float | None = None) -> OwnReading | None:
+        win = window(img_bgr, light)
         if win is None:
             return None
         if debug is not None:

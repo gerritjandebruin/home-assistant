@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.8
+
+- Bewaart van een goedgekeurde lezing alleen het telwerk met een ruime rand, in plaats van het hele beeld. Bij een onleesbare of afgekeurde lezing, of als het telwerk niet te vinden is, blijft het hele beeld bewaard.
+- De plek van de uitsnede staat als `uitsnede` in `automatisch.jsonl`. De trainingsscripts lezen hele beelden en uitsneden door elkaar; labels houden de coordinaten van het hele beeld.
+- Aan het lezen zelf verandert niets.
+
 ## 1.0.7
 
 - Eigen klein model voor deze gasmeter (`models/eigen.npz`), getraind op met het oog gelezen beelden van ruim 100 standen. Het leest rol 4 en 5 en de drie decimalen, en ziet een 1 niet meer voor een 7 aan.

@@ -22,7 +22,7 @@ Met `own_model: true` in `rois.yaml` (sinds 1.0.7) leest `app/eigen.py`: het ven
 
 ## Beelden voor bijtrainen
 
-Met `dataset_opslaan: true` bewaart de add-on per lezing het scherpste volledige beeld in `/share/gasmeter/dataset/`, met een regel in `automatisch.jsonl` (modeluitkomst per rol, niet gecontroleerd). Met het oog gelezen labels staan in `labels.csv`. Bij `dataset_max_mb` stopt het opslaan met een logregel; er wordt niets verwijderd. Een opslagfout raakt de lezing niet.
+Met `dataset_opslaan: true` bewaart de add-on per lezing het scherpste beeld in `/share/gasmeter/dataset/`: van een goedgekeurde lezing alleen het telwerk met een ruime rand, anders het hele beeld. In `automatisch.jsonl` komt per beeld een regel met de plek van de uitsnede (`uitsnede`, `null` bij een heel beeld) en de modeluitkomst per rol, niet gecontroleerd. Coordinaten, ook die in `labels.csv`, gelden altijd voor het hele beeld. Met het oog gelezen labels staan in `labels.csv`. Bij `dataset_max_mb` stopt het opslaan met een logregel; er wordt niets verwijderd. Een opslagfout raakt de lezing niet.
 
 ## Configuratie
 

@@ -234,12 +234,13 @@ def read(img_bgr: np.ndarray, cfg: Config, model: Model, debug_dir: Path | None 
     return Reading(digits, rolls, decimals)
 
 
-def read_own(img_bgr: np.ndarray, cfg: Config, own: OwnModel, debug_dir: Path | None = None) -> Reading:
+def read_own(img_bgr: np.ndarray, cfg: Config, own: OwnModel, debug_dir: Path | None = None,
+             light: float | None = None) -> Reading:
     """Lezen met het eigen model. Geen venster of een onzekere hele m³ geeft digits None (onleesbaar)."""
     if debug_dir is not None:
         debug_dir.mkdir(parents=True, exist_ok=True)
         cv2.imwrite(str(debug_dir / "frame.jpg"), img_bgr)
-    r = own.read(img_bgr, debug_dir)
+    r = own.read(img_bgr, debug_dir, light)
     if r is None:
         return Reading(None, [RollResult(x.name, -1.0, 0.0, True) for x in cfg.active])
     rolls = [RollResult(x.name, *r.rolls[x.name], False) if x.name in r.rolls else RollResult(x.name, -1.0, 0.0, False)
