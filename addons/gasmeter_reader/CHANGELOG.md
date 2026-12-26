@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.7
+
+- Eigen klein model voor deze gasmeter (`models/eigen.npz`), getraind op met het oog gelezen beelden van ruim 100 standen. Het leest rol 4 en 5 en de drie decimalen, en ziet een 1 niet meer voor een 7 aan.
+- Lijnt zelf uit op de rand van het telwerk. Een verschoven camera hoeft niet meer tot nieuwe vakken te leiden.
+- Leest de rollen samen: een rol beweegt pas als de rol erachter van 9 naar 0 gaat. Een onzekere decimaal vervalt met de decimalen erachter; vindt hij het telwerk niet, dan is de lezing onleesbaar.
+- Aan of uit met `own_model` in `rois.yaml`. Uit leest hij als 1.0.6, met de vakken; dat werkt bij de volgende lezing, zonder nieuwe versie.
+
 ## 1.0.6
 
 - Beter passende vakken voor de drie rode rollen. De oude waren afgesteld op de stand ,349; bij ,467 vielen de decimalen weg zodra het beeld een pixel verschoof.

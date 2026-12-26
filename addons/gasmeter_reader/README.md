@@ -11,6 +11,8 @@ Lokale Home Assistant-add-on die de analoge gasmeter (Schlumberger G4) uitleest 
 
 ## Werking
 
+Met `own_model: true` in `rois.yaml` (sinds 1.0.7) leest `app/eigen.py`: het venster van het telwerk zoeken, per rol een klein eigen netwerk, en dan de stand kiezen die bij alle vijf rollen samen past. Model, voorbewerking en decimalen hieronder gelden dan alleen voor de terugval met `own_model: false` en voor de regels in `automatisch.jsonl`; de controle geldt altijd.
+
 - **Model:** `dig-class100-0180-s2-q.tflite` (100 klassen, rolstand in tiende cijfers). Op de testframes las dit model alle vier leesbare rollen 25 van de 25 keer goed; `dig-cont_0900_s3_q.tflite` haalde de drempel op die beelden meestal niet.
 - **Voorbewerking** zoals AI-on-the-edge: vak schalen naar 20x32, RGB, waarden 0-255. Rollen combineren met dezelfde overgangslogica (`PointerEvalHybridNew`).
 - **Controle:** de add-on wacht tot het beeld niet meer egaal zwart of wit is en de helderheid stabiel is (vlak na het uitzetten van de privacymodus komt eerst zwart, dan overbelicht wit), bewaart 12 s lang twee frames per seconde en leest de 3 scherpste (er zitten wazige frames tussen), meerderheid moet gelijk zijn; een rol voor hele m³ met zekerheid onder `min_confidence` maakt de lezing onleesbaar; niet lager dan de vorige geldige stand; niet meer dan `max_m3_per_hour` per uur sinds de vorige, bij een pauze van meer dan een dag ook niet meer dan `max_m3_per_dag` per dag (steeds plus 1 m³). De vorige stand staat in `/data/state.json`.

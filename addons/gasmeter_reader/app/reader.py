@@ -26,6 +26,8 @@ import numpy as np
 import yaml
 from ai_edge_litert.interpreter import Interpreter
 
+from eigen import MIN_CERTAINTY, OwnModel
+
 # code/include/defines.h
 DIGIT_BAND = 3
 DIGIT_TRANSITION_AREA_PREDECESSOR = 0.7
@@ -52,6 +54,7 @@ class Config:
     digits: list[Roi]
     decimals: list[Roi] = field(default_factory=list)
     decimals_enabled: bool = False
+    own_model: bool = False  # eigen model met automatische uitlijning in plaats van de vakken
 
     @classmethod
     def load(cls, path: str | Path) -> "Config":
@@ -67,6 +70,7 @@ class Config:
             digits=rois("digits"),
             decimals=rois("decimals"),
             decimals_enabled=bool(d.get("decimals_enabled", False)),
+            own_model=bool(d.get("own_model", False)),
         )
 
     @property
@@ -228,3 +232,19 @@ def read(img_bgr: np.ndarray, cfg: Config, model: Model, debug_dir: Path | None 
             cv2.imwrite(str(debug_dir / f"{r.name}.png"), crop(st, r))
         cv2.imwrite(str(debug_dir / "rechtgezet.jpg"), ann)
     return Reading(digits, rolls, decimals)
+
+
+def read_own(img_bgr: np.ndarray, cfg: Config, own: OwnModel, debug_dir: Path | None = None) -> Reading:
+    """Lezen met het eigen model. Geen venster of een onzekere hele m³ geeft digits None (onleesbaar)."""
+    if debug_dir is not None:
+        debug_dir.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(debug_dir / "frame.jpg"), img_bgr)
+    r = own.read(img_bgr, debug_dir)
+    if r is None:
+        return Reading(None, [RollResult(x.name, -1.0, 0.0, True) for x in cfg.active])
+    rolls = [RollResult(x.name, *r.rolls[x.name], False) if x.name in r.rolls else RollResult(x.name, -1.0, 0.0, False)
+             for x in cfg.active]
+    if r.certainty < MIN_CERTAINTY:
+        return Reading(None, rolls)
+    liters = int(r.liters)
+    return Reading(f"{liters // 1000:02d}", rolls, f"{liters % 1000:03d}"[: r.n_decimals])

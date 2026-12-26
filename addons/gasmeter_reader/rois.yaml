@@ -1,6 +1,8 @@
 # Uitsnijvakken voor de gasmeterlezer. Wordt bij elke trigger opnieuw gelezen.
 # Rechtzetten: draaien om center (x, y) met angle graden (negatief = met de klok mee),
 # daarna per rol een vak [x, y, breedte, hoogte] in het rechtgezette 1920x1080-beeld.
+# own_model: eigen model met automatische uitlijning; hoek en vakken hieronder tellen dan niet mee voor het lezen.
+own_model: true
 angle: -8.92
 center: [978, 618]
 digits:

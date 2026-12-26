@@ -19,7 +19,8 @@ import paho.mqtt.client as mqtt
 import requests
 
 from dataset import save_sample
-from reader import Config, Model, Reading, read
+from eigen import OwnModel
+from reader import Config, Model, Reading, read, read_own
 
 log = logging.getLogger("gasmeter")
 
@@ -28,6 +29,7 @@ STATE = Path("/data/state.json")
 SHARE = Path("/share/gasmeter")
 BUNDLED_ROIS = Path("/app/rois.yaml")
 MODEL = Path("/app/models/dig-class100-0180-s2-q.tflite")
+OWN_MODEL = Path("/app/models/eigen.npz")
 
 MAX_SPREAD = 0.02  # m³; zoveel stroomt er hooguit door een G4 (6 m³/u) in de 12 s dat frames worden bewaard
 HOLD_BELOW = 0.1  # m³; een kleinere daling is leesruis in decimaal 2 of 3, de vorige stand blijft dan staan
@@ -206,6 +208,7 @@ class App:
     def __init__(self) -> None:
         self.opts = load_options()
         self.model = Model(MODEL, self.opts["min_confidence"])
+        self.own = OwnModel(OWN_MODEL)
         self.state = load_state()
         self.lock = threading.Lock()
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="gasmeter_reader")
@@ -282,7 +285,8 @@ class App:
         shutil.rmtree(tmp, ignore_errors=True)
         readings: list[Reading] = []
         for i, f in enumerate(frames):
-            readings.append(read(f, cfg, self.model, tmp if i == len(frames) - 1 else None))
+            debug = tmp if i == len(frames) - 1 else None
+            readings.append(read_own(f, cfg, self.own, debug) if cfg.own_model else read(f, cfg, self.model, debug))
         shutil.rmtree(SHARE / "laatste", ignore_errors=True)
         tmp.rename(SHARE / "laatste")
 
