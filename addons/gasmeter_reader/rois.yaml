@@ -1,20 +1,20 @@
 # Uitsnijvakken voor de gasmeterlezer. Wordt bij elke trigger opnieuw gelezen.
 # Rechtzetten: draaien om center (x, y) met angle graden (negatief = met de klok mee),
 # daarna per rol een vak [x, y, breedte, hoogte] in het rechtgezette 1920x1080-beeld.
-angle: -11
-center: [850, 620]
+angle: -8.92
+center: [978, 618]
 digits:
   # Onder IR (gaskast dicht) zijn de voorste drie rollen te wazig: het model leest de 3 van rol 3 als 1.
   # Die cijfers komen uit de vorige stand; rol 4 en 5 lezen betrouwbaar (overrol na 99 m³ wordt opgevangen).
-  - {name: dig1, roi: [555, 520, 58, 84], read: false}
-  - {name: dig2, roi: [647, 522, 58, 84], read: false}
-  - {name: dig3, roi: [735, 527, 58, 84], read: false}
-  - {name: dig4, roi: [822, 533, 64, 94]}
-  - {name: dig5, roi: [915, 536, 58, 82]}
+  - {name: dig1, roi: [683, 518, 58, 84], read: false}
+  - {name: dig2, roi: [775, 520, 58, 84], read: false}
+  - {name: dig3, roi: [863, 525, 58, 84], read: false}
+  - {name: dig4, roi: [950, 531, 64, 94]}
+  - {name: dig5, roi: [1043, 534, 58, 82]}
 # Witte decimalen op rode rollen: alleen met wit licht leesbaar (het vaste lampje), onder IR niet.
 # shear = scheefstand van het cijfer in het vak. Een onzekere decimaal keurt de hele m³ niet af.
 decimals_enabled: true
 decimals:
-  - {name: dec1, roi: [994, 532, 58, 98], shear: 0.2}
-  - {name: dec2, roi: [1076, 549, 58, 58], shear: 0.3}
-  - {name: dec3, roi: [1152, 537, 70, 74], shear: 0.2}
+  - {name: dec1, roi: [1122, 530, 58, 98], shear: 0.2}
+  - {name: dec2, roi: [1204, 547, 58, 58], shear: 0.3}
+  - {name: dec3, roi: [1280, 535, 70, 74], shear: 0.2}
