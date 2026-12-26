@@ -5,9 +5,9 @@
 # (packages/secretview.yaml) en het item "Filters" in todo.mysteryshop_filters.
 # Beide takenlijsten zijn Lokale to-dolijsten (UI). Een geplande taak van Claude leest de
 # bureaumails en Secret View, zet nieuwe opdrachten in todo.mysteryshops en stuurt bij passende
-# shops een melding naar notify.mobile_app_fairphone_6_gj. Die taak draait alleen als HA erom
-# vraagt: via script.mysteryshops_controleren (knop "Nu controleren" in het paneel en de automation
-# hieronder), die de API-trigger van de taak aanroept. Token: secret mysteryshops_bearer
+# shops een melding naar notify.mobile_app_fairphone_6_gj. Die taak draait alleen op verzoek:
+# de knop "Nu controleren" in het paneel start script.mysteryshops_controleren, dat de API-trigger
+# van de taak aanroept. Bewust geen schema of mailtrigger. Token: secret mysteryshops_bearer
 # ("Bearer sk-ant-oat01-..."), aan te maken op claude.ai/code/routines bij de taak, onder API.
 panel_custom:
   - name: mysteryshops-panel
@@ -62,38 +62,3 @@ script:
               notification_id: mysteryshops_controle
               title: Mysteryshops controleren lukte niet
               message: "Claude gaf status {{ antwoord.status }}: {{ antwoord.content | string | truncate(300) }}"
-
-automation:
-  - id: mysteryshops_controle_schema
-    alias: Mysteryshops - controle aanvragen
-    description: >-
-      Vangnet: vraagt Claude twee keer per dag de mysteryshop-opdrachten na te lopen, net na het
-      ophalen van Secret View (8:05 en 17:05). Tijden hier aanpassen.
-    mode: single
-    triggers:
-      - trigger: time
-        at: ["08:10:00", "17:10:00"]
-    actions:
-      - action: script.mysteryshops_controleren
-        data:
-          reden: schema in Home Assistant
-
-  - id: mysteryshops_controle_bij_mail
-    alias: Mysteryshops - controle bij nieuwe bureaumail
-    description: >-
-      Start de controle zodra er mail van een mysteryshopbureau binnenkomt. De IMAP-integratie
-      (imap.cirrux.co, map INBOX) zoekt alleen op afzenders van de bureaus. Wacht tien minuten
-      zodat mails die kort na elkaar komen in één controle meegaan; zo blijft het tokengebruik laag.
-    mode: single
-    max_exceeded: silent
-    triggers:
-      - trigger: event
-        event_type: imap_content
-    conditions:
-      - condition: template
-        value_template: "{{ not (trigger.event.data.initial | default(false)) }}"
-    actions:
-      - delay: "00:10:00"
-      - action: script.mysteryshops_controleren
-        data:
-          reden: "nieuwe mail van een bureau: {{ trigger.event.data.subject | default('') | truncate(80) }}"

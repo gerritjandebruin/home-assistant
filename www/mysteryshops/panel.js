@@ -2,7 +2,7 @@
 // Bronnen: takenlijst todo.mysteryshops (opdrachten uit de mails van de bureaus en de
 // Secret View-shops waarover al een melding ging; afgevinkt = verborgen), de sensor
 // sensor.secret_view_opdrachten (alle open Secret View-opdrachten) en de filters in het
-// item "Filters" van todo.mysteryshop_filters. De uurlijkse controle van Claude vult de
+// item "Filters" van todo.mysteryshop_filters. De controle van Claude vult de
 // takenlijst en stuurt de meldingen; dit paneel leest alleen en bewaart verbergen en filters.
 const LIJST = "todo.mysteryshops";
 const FILTERS = "todo.mysteryshop_filters";
