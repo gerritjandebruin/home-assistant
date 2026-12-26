@@ -30,6 +30,11 @@ wifi:
     password: !secret ota_password
 web_server:
   port: 80
+button:
+  # Sensor valt soms na dagen stil; HA drukt elke nacht om 04:00 op deze knop
+  - platform: restart
+    name: Herstarten
+    entity_category: config
 sensor:
   - platform: uptime
     name: Uptime

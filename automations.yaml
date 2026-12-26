@@ -3209,3 +3209,16 @@
     target:
       entity_id: switch.shellycamera_6ca61367b9dd_privacy
   mode: single
+- id: watermeter_nachtelijk_herstarten
+  alias: Watermeter - elke nacht herstarten
+  description: De watersensor in de kruipruimte valt soms na dagen stil en telt pas
+    weer na een herstart. Daarom elke nacht om 04:00 een herstart.
+  triggers:
+  - trigger: time
+    at: 04:00:00
+  conditions: []
+  actions:
+  - action: button.press
+    target:
+      entity_id: button.kruipruimte_watermeter_herstarten
+  mode: single
